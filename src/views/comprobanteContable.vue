@@ -26,6 +26,10 @@ const irADigitarComprobante = () => {
   router.push('/digitarComprobante');
 };
 
+const irAImportarComprobante = () => {
+  router.push('/importarComprobante');
+};
+
 const irABuscarComprobante = () => {
   router.push('/consultarMovimiento');
 };
@@ -89,8 +93,8 @@ const irABuscarComprobante = () => {
           </div>
         </article>
 
-        <!-- Card 2: Añadir Comprobante XML -->
-        <article class="module-card" role="button" tabindex="0">
+        <!-- Card 2: Importar Comprobante -->
+        <article class="module-card" @click="irAImportarComprobante" role="button" tabindex="0">
           <div class="card-glow"></div>
           <div class="card-top">
             <div class="card-icon-wrapper">
@@ -101,18 +105,18 @@ const irABuscarComprobante = () => {
                 <polyline points="16 16 12 12 8 16"></polyline>
               </svg>
             </div>
-            <span class="card-tag">XML</span>
+            <span class="card-tag">Importar</span>
           </div>
 
           <div class="card-info">
-            <h2 class="card-title">Añadir Comprobante XML</h2>
+            <h2 class="card-title">Importar Comprobante</h2>
             <p class="card-description">
-              Carga masiva e importación automática de comprobantes electrónicos a través de archivos XML.
+              Carga masiva e importación automática de comprobantes contables desde archivos externos.
             </p>
           </div>
 
           <div class="card-action">
-            <span>Cargar archivo</span>
+            <span>Importar comprobante</span>
             <svg class="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>

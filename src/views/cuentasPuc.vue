@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/Auth.js';
 import { getData } from '../services/apiCliente.js';
@@ -26,6 +26,10 @@ const mostrarListaTipos = ref(false);
 // Modal de detalle y copiado al portapapeles
 const cuentaDetalle = ref(null);
 const cuentaCopiada = ref(null);
+
+// Paginación (9 cuentas por página)
+const POR_PAGINA = 9;
+const paginaActual = ref(1);
 
 const isTrue = (val) => {
   if (typeof val === 'boolean') return val;
@@ -191,22 +195,47 @@ const cuentasFiltradas = computed(() => {
 
   const q = queryBusqueda.value.trim().toLowerCase();
   if (!q) {
-    return base.slice(0, 60);
+    return base;
   }
 
   if (modoBusqueda.value === 'codigo') {
     return base.filter(
       (c) => c.cuenta.includes(q) || c.descripcion.toLowerCase().includes(q)
-    ).slice(0, 60);
+    );
   } else {
     return base.filter(
       (c) =>
         c.tipoTitulo.toLowerCase().includes(q) ||
         c.descripcion.toLowerCase().includes(q) ||
         c.tipo.toLowerCase() === q
-    ).slice(0, 60);
+    );
   }
 });
+
+const totalPaginas = computed(() => {
+  return Math.max(1, Math.ceil(cuentasFiltradas.value.length / POR_PAGINA));
+});
+
+const cuentasPaginadas = computed(() => {
+  const inicio = (paginaActual.value - 1) * POR_PAGINA;
+  return cuentasFiltradas.value.slice(inicio, inicio + POR_PAGINA);
+});
+
+watch([queryBusqueda, modoBusqueda, naturalezaSeleccionada, tipoCodigoSeleccionado], () => {
+  paginaActual.value = 1;
+});
+
+const paginaAnterior = () => {
+  if (paginaActual.value > 1) {
+    paginaActual.value--;
+  }
+};
+
+const paginaSiguiente = () => {
+  if (paginaActual.value < totalPaginas.value) {
+    paginaActual.value++;
+  }
+};
 
 // Copiar número de cuenta al portapapeles
 const copiarCuenta = async (numeroCuenta) => {
@@ -393,14 +422,17 @@ const cerrarSesion = () => {
       <section v-else class="puc-results-section">
         <div class="puc-results-header">
           <h2 class="puc-results-count">
-            Mostrando {{ cuentasFiltradas.length }} cuentas
+            {{ cuentasFiltradas.length }} cuentas encontradas
             <span v-if="tipoCodigoSeleccionado"> de tipo {{ tipoCodigoSeleccionado }}</span>
           </h2>
+          <span class="puc-page-badge" v-if="cuentasFiltradas.length > 0">
+            Página {{ paginaActual }} de {{ totalPaginas }}
+          </span>
         </div>
 
-        <div v-if="cuentasFiltradas.length > 0" class="puc-cards-grid">
+        <div v-if="cuentasPaginadas.length > 0" class="puc-cards-grid">
           <article
-            v-for="c in cuentasFiltradas"
+            v-for="c in cuentasPaginadas"
             :key="c.cuenta"
             class="puc-card"
           >
@@ -453,6 +485,42 @@ const cerrarSesion = () => {
         <div v-else class="puc-empty-state">
           <h3>Sin resultados</h3>
           <p>No se encontraron cuentas PUC que coincidan con los filtros seleccionados.</p>
+        </div>
+
+        <!-- Paginación (9 por página) -->
+        <div v-if="totalPaginas > 1" class="puc-pagination">
+          <button
+            type="button"
+            class="btn-page"
+            :disabled="paginaActual <= 1"
+            @click="paginaAnterior"
+          >
+            ← Anterior
+          </button>
+          <button
+            type="button"
+            class="btn-page btn-page-home"
+            :disabled="paginaActual <= 1"
+            @click="paginaActual = 1"
+            title="Ir a la primera página"
+            aria-label="Ir a la primera página"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+          </button>
+          <span class="pagination-info">
+            Página <strong>{{ paginaActual }}</strong> de <strong>{{ totalPaginas }}</strong>
+          </span>
+          <button
+            type="button"
+            class="btn-page"
+            :disabled="paginaActual >= totalPaginas"
+            @click="paginaSiguiente"
+          >
+            Siguiente →
+          </button>
         </div>
       </section>
     </main>

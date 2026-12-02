@@ -33,11 +33,202 @@ const cabecera = reactive({
 const movimientos = ref([]);
 const indexMovimientoEditando = ref(null); // null si es nuevo
 
-// Buscador de Cuenta PUC
-const modoBusquedaCuenta = ref('codigo'); // 'codigo' | 'tipo'
-const queryBusquedaCuenta = ref('');
-const naturalezaSeleccionada = ref('todas'); // 'todas' | 'Naturaleza Débito' | 'Naturaleza Crédito' | 'Naturaleza Especial'
 const cuentaSeleccionada = ref(null); // Cuenta elegida antes de llenar campos
+const mostrarModalMovimiento = ref(false);
+const mostrarConfirmarCancelarMov = ref(false);
+const mostrarConfirmarAgregarMov = ref(false);
+const pasoModalMovimiento = ref(1); // 1: Tipo y Cuenta, 2: Monto/Base y condicionales, 3: Resumen y Agregar
+const tipoMovimientoModal = ref('debito'); // 'debito' | 'credito'
+const numeroCuentaModal = ref('');
+const errorCuentaModal = ref('');
+const cuentaModalEncontrada = ref(null);
+
+// Campos del Paso 2 del modal (en string para evitar flechas, convertidos a número al validar)
+const modalPaso2 = reactive({
+  valorStr: '',
+  descripcion: '',
+  departamentoStr: '',
+  cCostoStr: '',
+  proyecto: '',
+  actividad: ''
+});
+const erroresModalPaso2 = reactive({
+  valor: '',
+  departamento: '',
+  cCosto: '',
+  proyecto: '',
+  actividad: ''
+});
+
+const limpiarErroresModalPaso2 = () => {
+  erroresModalPaso2.valor = '';
+  erroresModalPaso2.departamento = '';
+  erroresModalPaso2.cCosto = '';
+  erroresModalPaso2.proyecto = '';
+  erroresModalPaso2.actividad = '';
+};
+
+const limpiarModalPaso2 = () => {
+  modalPaso2.valorStr = '';
+  modalPaso2.descripcion = '';
+  modalPaso2.departamentoStr = '';
+  modalPaso2.cCostoStr = '';
+  modalPaso2.proyecto = '';
+  modalPaso2.actividad = '';
+  limpiarErroresModalPaso2();
+};
+
+const enfocarSiguienteCampo = (event) => {
+  const container = event.target.closest('.modal-mov-body');
+  if (!container) return;
+  const inputs = Array.from(container.querySelectorAll('input:not([disabled])'));
+  const idx = inputs.indexOf(event.target);
+  if (idx !== -1 && idx + 1 < inputs.length) {
+    inputs[idx + 1].focus();
+  } else {
+    validarYAvanzarModalPaso2();
+  }
+};
+
+const valorNumericoModal = computed(() => {
+  const limpio = String(modalPaso2.valorStr || '').replace(/,/g, '.').trim();
+  const num = Number(limpio);
+  return !isNaN(num) && num > 0 ? num : 0;
+});
+
+const montoFinalModal = computed(() => {
+  if (!cuentaModalEncontrada.value) return 0;
+  if (cuentaModalEncontrada.value.basertncion) {
+    const porc = Number(cuentaModalEncontrada.value.porcenretencion) || 0;
+    return Math.round(valorNumericoModal.value * (porc / 100) * 100) / 100;
+  }
+  return valorNumericoModal.value;
+});
+
+const abrirModalMovimiento = () => {
+  indexMovimientoEditando.value = null;
+  pasoModalMovimiento.value = 1;
+  tipoMovimientoModal.value = 'debito';
+  numeroCuentaModal.value = '';
+  errorCuentaModal.value = '';
+  cuentaModalEncontrada.value = null;
+  limpiarModalPaso2();
+  mostrarModalMovimiento.value = true;
+};
+
+const validarYAvanzarModalMovimiento = () => {
+  errorCuentaModal.value = '';
+  const codigo = String(numeroCuentaModal.value || '').trim();
+  if (!codigo) {
+    errorCuentaModal.value = 'Ingresa un número de cuenta.';
+    return;
+  }
+
+  const encontrada = listaCuentas.value.find(
+    (c) => String(c.cuenta).trim() === codigo
+  );
+
+  if (!encontrada) {
+    errorCuentaModal.value = 'El número de cuenta no existe en el catálogo PUC.';
+    return;
+  }
+
+  if (!cuentaModalEncontrada.value || cuentaModalEncontrada.value.cuenta !== encontrada.cuenta) {
+    limpiarModalPaso2();
+  }
+  cuentaModalEncontrada.value = encontrada;
+  pasoModalMovimiento.value = 2;
+};
+
+const validarYAvanzarModalPaso2 = () => {
+  limpiarErroresModalPaso2();
+  let valido = true;
+
+  const valorNum = valorNumericoModal.value;
+  if (valorNum <= 0) {
+    erroresModalPaso2.valor = cuentaModalEncontrada.value?.basertncion
+      ? 'Ingresa una base numérica válida mayor a 0.'
+      : 'Ingresa un monto numérico válido mayor a 0.';
+    valido = false;
+  }
+
+  if (cuentaModalEncontrada.value?.requiereDeptoCosto) {
+    const depto = String(modalPaso2.departamentoStr || '').trim();
+    const cCosto = String(modalPaso2.cCostoStr || '').trim();
+    if (!depto) {
+      erroresModalPaso2.departamento = 'El departamento es obligatorio.';
+      valido = false;
+    }
+    if (!cCosto) {
+      erroresModalPaso2.cCosto = 'El centro de costo es obligatorio.';
+      valido = false;
+    }
+  }
+
+  if (cuentaModalEncontrada.value?.requiereProyectoActividad) {
+    if (!String(modalPaso2.proyecto || '').trim()) {
+      erroresModalPaso2.proyecto = 'El proyecto es obligatorio.';
+      valido = false;
+    }
+    if (!String(modalPaso2.actividad || '').trim()) {
+      erroresModalPaso2.actividad = 'La actividad es obligatoria.';
+      valido = false;
+    }
+  }
+
+  if (!valido) return;
+  pasoModalMovimiento.value = 3;
+};
+
+const confirmarCancelarMovimiento = () => {
+  mostrarConfirmarCancelarMov.value = false;
+  mostrarModalMovimiento.value = false;
+  indexMovimientoEditando.value = null;
+  pasoModalMovimiento.value = 1;
+  numeroCuentaModal.value = '';
+  errorCuentaModal.value = '';
+  cuentaModalEncontrada.value = null;
+  limpiarModalPaso2();
+};
+
+const confirmarAgregarMovimiento = () => {
+  const cuenta = cuentaModalEncontrada.value;
+  if (!cuenta) return;
+
+  const nuevoMov = {
+    cuentaPuc: cuenta.cuenta,
+    descripcionCuenta: cuenta.descripcion,
+    tipoTitulo: cuenta.tipoTitulo,
+    tipo: cuenta.tipo,
+    requiereBase: cuenta.requiereBase,
+    requiereDeptoCosto: cuenta.requiereDeptoCosto,
+    requiereProyectoActividad: cuenta.requiereProyectoActividad,
+    debito: tipoMovimientoModal.value === 'debito' ? montoFinalModal.value : 0,
+    credito: tipoMovimientoModal.value === 'credito' ? montoFinalModal.value : 0,
+    descripcion: modalPaso2.descripcion.trim() || cuenta.descripcion || 'Movimiento contable',
+    cruce: null,
+    base: cuenta.basertncion ? valorNumericoModal.value : 0,
+    departamento: cuenta.requiereDeptoCosto ? modalPaso2.departamentoStr.trim() : null,
+    cCosto: cuenta.requiereDeptoCosto ? modalPaso2.cCostoStr.trim() : null,
+    proyecto: cuenta.requiereProyectoActividad ? modalPaso2.proyecto.trim() : null,
+    actividad: cuenta.requiereProyectoActividad ? modalPaso2.actividad.trim() : null
+  };
+
+  if (indexMovimientoEditando.value !== null) {
+    movimientos.value[indexMovimientoEditando.value] = nuevoMov;
+  } else {
+    movimientos.value.push(nuevoMov);
+  }
+
+  mostrarConfirmarAgregarMov.value = false;
+  mostrarModalMovimiento.value = false;
+  indexMovimientoEditando.value = null;
+  pasoModalMovimiento.value = 1;
+  numeroCuentaModal.value = '';
+  errorCuentaModal.value = '';
+  cuentaModalEncontrada.value = null;
+  limpiarModalPaso2();
+};
 
 // Formulario de edición/creación del movimiento actual
 const formMovimiento = reactive({
@@ -111,6 +302,8 @@ const cargarCatalogoPUC = async () => {
           tipoTitulo: infoTipo.titulo,
           tipoDetalle: infoTipo.detalle,
           naturaleza: infoTipo.naturaleza,
+          basertncion: isTrue(c.basertncion),
+          porcenretencion: Number(c.porcenretencion) || 0,
           requiereBase: c.tipo === 'RF' && isTrue(c.basertncion),
           requiereDeptoCosto: isTrue(c.dprtmntocsto),
           requiereProyectoActividad: isTrue(c.jbno)
@@ -136,44 +329,6 @@ onMounted(() => {
   }
   cargarCatalogoPUC();
 });
-
-// ==========================================
-// FILTRADO DE CUENTAS PUC
-// ==========================================
-const cuentasFiltradas = computed(() => {
-  const q = queryBusquedaCuenta.value.trim().toLowerCase();
-
-  // Filtrado base por naturaleza si se seleccionó una específica
-  let base = listaCuentas.value;
-  if (naturalezaSeleccionada.value !== 'todas') {
-    base = base.filter((c) => {
-      const nat = (c.naturaleza || '').toLowerCase();
-      const sel = naturalezaSeleccionada.value.toLowerCase();
-      return nat.includes(sel) || sel.includes(nat);
-    });
-  }
-
-  if (!q) {
-    return base.slice(0, 30);
-  }
-
-  if (modoBusquedaCuenta.value === 'codigo') {
-    // Busca por número de código O por descripción/nombre de la cuenta (teléfono, equipo de telecomunicaciones, etc.)
-    return base.filter(
-      (c) => c.cuenta.includes(q) || c.descripcion.toLowerCase().includes(q)
-    ).slice(0, 40);
-  } else {
-    // Busca por título del tipo O por descripción/nombre de la cuenta O detalle del tipo
-    return base.filter(
-      (c) => c.tipoTitulo.toLowerCase().includes(q) || c.descripcion.toLowerCase().includes(q) || c.tipo.toLowerCase() === q
-    ).slice(0, 40);
-  }
-});
-
-const seleccionarCuentaParaMovimiento = (cuenta) => {
-  cuentaSeleccionada.value = cuenta;
-  queryBusquedaCuenta.value = '';
-};
 
 const deseleccionarCuenta = () => {
   cuentaSeleccionada.value = null;
@@ -327,29 +482,35 @@ const editarMovimiento = (index) => {
 
   // Encontrar la cuenta en listaCuentas
   const cEncontrada = listaCuentas.value.find((c) => c.cuenta === String(mov.cuentaPuc));
-  if (cEncontrada) {
-    cuentaSeleccionada.value = cEncontrada;
-  } else {
-    cuentaSeleccionada.value = {
-      cuenta: String(mov.cuentaPuc),
-      descripcion: mov.descripcionCuenta || '',
-      tipoTitulo: mov.tipoTitulo || '',
-      tipo: mov.tipo || '',
-      requiereBase: mov.requiereBase,
-      requiereDeptoCosto: mov.requiereDeptoCosto,
-      requiereProyectoActividad: mov.requiereProyectoActividad
-    };
-  }
+  const cuentaObj = cEncontrada || {
+    cuenta: String(mov.cuentaPuc),
+    descripcion: mov.descripcionCuenta || '',
+    tipoTitulo: mov.tipoTitulo || '',
+    tipo: mov.tipo || '',
+    basertncion: Boolean(mov.requiereBase),
+    porcenretencion: 0,
+    requiereBase: Boolean(mov.requiereBase),
+    requiereDeptoCosto: Boolean(mov.requiereDeptoCosto),
+    requiereProyectoActividad: Boolean(mov.requiereProyectoActividad)
+  };
 
-  formMovimiento.debito = mov.debito || 0;
-  formMovimiento.credito = mov.credito || 0;
-  formMovimiento.descripcion = mov.descripcion || '';
-  formMovimiento.cruce = mov.cruce || '';
-  formMovimiento.base = mov.base || 0;
-  formMovimiento.departamento = mov.departamento || '';
-  formMovimiento.cCosto = mov.cCosto || '';
-  formMovimiento.proyecto = mov.proyecto || '';
-  formMovimiento.actividad = mov.actividad || '';
+  cuentaModalEncontrada.value = cuentaObj;
+  numeroCuentaModal.value = String(mov.cuentaPuc);
+  tipoMovimientoModal.value = Number(mov.credito) > 0 ? 'credito' : 'debito';
+  errorCuentaModal.value = '';
+  limpiarErroresModalPaso2();
+
+  modalPaso2.valorStr = cuentaObj.basertncion
+    ? String(mov.base || '')
+    : String(Number(mov.credito) > 0 ? mov.credito : mov.debito || '');
+  modalPaso2.descripcion = mov.descripcion || '';
+  modalPaso2.departamentoStr = mov.departamento !== null && mov.departamento !== undefined ? String(mov.departamento) : '';
+  modalPaso2.cCostoStr = mov.cCosto !== null && mov.cCosto !== undefined ? String(mov.cCosto) : '';
+  modalPaso2.proyecto = mov.proyecto || '';
+  modalPaso2.actividad = mov.actividad || '';
+
+  pasoModalMovimiento.value = 1;
+  mostrarModalMovimiento.value = true;
 };
 
 const eliminarMovimiento = (index) => {
@@ -434,7 +595,6 @@ const confirmarYRegistrar = async () => {
 
   try {
     const response = await postData('/Contabilidad/ComprobanteContable', payload);
-    console.log('--- RESPUESTA DIGITAR COMPROBANTE ---', response);
 
     // Extraer batch de la respuesta si viene en data o message
     let batchEncontrado = null;
@@ -457,9 +617,18 @@ const confirmarYRegistrar = async () => {
   } catch (error) {
     console.error('Error al registrar comprobante:', error);
     if (error.response && error.response.data) {
-      errorEnvio.value = typeof error.response.data === 'string'
-        ? error.response.data
-        : error.response.data.message || 'Error al procesar el comprobante.';
+      const errData = error.response.data;
+      console.error('--- DETALLE ERROR SERVIDOR ---', errData);
+      if (typeof errData === 'string') {
+        errorEnvio.value = errData;
+      } else if (errData.errors && typeof errData.errors === 'object') {
+        const detalles = Object.entries(errData.errors)
+          .map(([campo, msgs]) => `${campo}: ${Array.isArray(msgs) ? msgs.join(', ') : msgs}`)
+          .join(' | ');
+        errorEnvio.value = detalles || errData.title || 'Error de validación (400).';
+      } else {
+        errorEnvio.value = errData.message || errData.title || 'Error al procesar el comprobante.';
+      }
     } else {
       errorEnvio.value = 'Error al comunicarse con el servidor.';
     }
@@ -470,7 +639,7 @@ const confirmarYRegistrar = async () => {
 
 const aceptarExitoEIrAInicio = () => {
   mostrarModalExito.value = false;
-  router.push('/comprobanteContable');
+  reiniciarFormulario();
 };
 
 const reiniciarFormulario = () => {
@@ -643,251 +812,6 @@ const volver = () => {
         </div>
 
         <div class="movimientos-layout">
-          <!-- CASO A: BUSCADOR DE CUENTA (Si no hay cuenta seleccionada actualmente) -->
-          <div v-if="!cuentaSeleccionada" class="buscador-cuenta-section">
-            <div class="buscador-selector-bar">
-              <span class="selector-label">Buscar cuenta por:</span>
-              <div class="selector-buttons">
-                <button
-                  type="button"
-                  class="mode-btn"
-                  :class="{ active: modoBusquedaCuenta === 'codigo' }"
-                  @click="modoBusquedaCuenta = 'codigo'"
-                >
-                  Número / Código
-                </button>
-                <button
-                  type="button"
-                  class="mode-btn"
-                  :class="{ active: modoBusquedaCuenta === 'tipo' }"
-                  @click="modoBusquedaCuenta = 'tipo'"
-                >
-                  Tipo / Título de Cuenta
-                </button>
-              </div>
-
-              <!-- Filtro de Naturaleza -->
-              <div class="naturaleza-filter-wrapper">
-                <label for="naturaleza-select" class="selector-label">Naturaleza:</label>
-                <select id="naturaleza-select" v-model="naturalezaSeleccionada" class="filter-select">
-                  <option value="todas">Todas las naturalezas</option>
-                  <option value="Naturaleza Débito">Naturaleza Débito</option>
-                  <option value="Naturaleza Crédito">Naturaleza Crédito</option>
-                  <option value="Naturaleza Especial">Naturaleza Especial</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="search-cuenta-input-wrapper">
-              <svg class="search-cuenta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-              <input
-                v-model="queryBusquedaCuenta"
-                type="text"
-                class="search-cuenta-input"
-                :placeholder="modoBusquedaCuenta === 'codigo' ? 'Escribe el número o nombre de la cuenta (ej. 15281001, Teléfono, Equipo)...' : 'Escribe el tipo o nombre de la cuenta (ej. Activo Fijo, Gastos, Teléfono)...'"
-              />
-            </div>
-
-            <!-- Grid de Cards de Cuentas PUC encontradas -->
-            <div class="cuentas-results-grid" v-if="cuentasFiltradas.length > 0">
-              <article
-                v-for="c in cuentasFiltradas"
-                :key="c.cuenta"
-                class="cuenta-card"
-              >
-                <div class="cuenta-card-header">
-                  <span class="cuenta-numero">{{ c.cuenta }}</span>
-                  <span class="cuenta-tipo-badge">{{ c.naturaleza }}</span>
-                </div>
-
-                <div class="cuenta-descripcion">{{ c.descripcion }}</div>
-
-                <div class="cuenta-tipo-info" v-if="c.tipoTitulo">
-                  <span class="tipo-titulo">{{ c.tipoTitulo }}</span>
-                  <span class="tipo-detalle" v-if="c.tipoDetalle">{{ c.tipoDetalle }}</span>
-                </div>
-
-                <button
-                  type="button"
-                  class="btn-seleccionar-cuenta"
-                  @click="seleccionarCuentaParaMovimiento(c)"
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                  <span>Seleccionar Cuenta</span>
-                </button>
-              </article>
-            </div>
-            <div v-else style="text-align: center; color: var(--text-muted); padding: 1.5rem;">
-              No se encontraron cuentas que coincidan con la búsqueda.
-            </div>
-          </div>
-
-          <!-- CASO B: CUENTA SELECCIONADA -> FORMULARIO CON CAMPOS OBLIGATORIOS -->
-          <div v-else class="movimiento-form">
-            <!-- Banner de la cuenta elegida con botón para cambiarla -->
-            <div class="cuenta-seleccionada-banner">
-              <div class="cuenta-sel-info">
-                <span class="cuenta-sel-num">Cuenta: {{ cuentaSeleccionada.cuenta }}</span>
-                <span class="cuenta-sel-desc">{{ cuentaSeleccionada.descripcion }}</span>
-                <span class="cuenta-sel-tipo">{{ cuentaSeleccionada.tipoTitulo }} ({{ cuentaSeleccionada.tipo }})</span>
-              </div>
-              <button type="button" class="btn-cambiar-cuenta" @click="deseleccionarCuenta">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="1 4 1 10 7 10"></polyline>
-                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-                </svg>
-                <span>Cambiar Cuenta</span>
-              </button>
-            </div>
-
-            <div v-if="errorFormMovimiento" class="balance-status-box unbalanced">
-              <span>⚠️ {{ errorFormMovimiento }}</span>
-            </div>
-
-            <!-- Campos Básicos -->
-            <div class="form-grid-2">
-              <div class="form-group">
-                <label for="debito">Débito <span class="required-star">*</span></label>
-                <input
-                  id="debito"
-                  v-model.number="formMovimiento.debito"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  class="input-field"
-                  placeholder="0.00"
-                />
-              </div>
-
-              <div class="form-group">
-                <label for="credito">Crédito <span class="required-star">*</span></label>
-                <input
-                  id="credito"
-                  v-model.number="formMovimiento.credito"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  class="input-field"
-                  placeholder="0.00"
-                />
-              </div>
-
-              <div class="form-group">
-                <label for="movDesc">Descripción del Movimiento</label>
-                <input
-                  id="movDesc"
-                  v-model="formMovimiento.descripcion"
-                  type="text"
-                  class="input-field"
-                  placeholder="Ej. Entrada de mercancía, Pago factura..."
-                />
-              </div>
-
-              <div class="form-group">
-                <label for="cruce">Cruce (Opcional - Uniforme en todos)</label>
-                <input
-                  id="cruce"
-                  v-model="formMovimiento.cruce"
-                  type="text"
-                  class="input-field"
-                  placeholder="Ej. 1050"
-                />
-              </div>
-            </div>
-
-            <!-- Campos Condicionales según reglas del backend -->
-            <div class="form-grid-2">
-              <!-- Base (Obligatorio si RF y basertncion = true) -->
-              <div class="form-group" v-if="cuentaSeleccionada.requiereBase">
-                <label for="base">Base de Retención <span class="required-star">* (Obligatorio RF)</span></label>
-                <input
-                  id="base"
-                  v-model.number="formMovimiento.base"
-                  type="number"
-                  step="0.01"
-                  class="input-field"
-                  placeholder="Monto base de retención"
-                  required
-                />
-              </div>
-
-              <!-- Departamento y Centro de Costo (Obligatorio si dprtmntocsto = true) -->
-              <template v-if="cuentaSeleccionada.requiereDeptoCosto">
-                <div class="form-group">
-                  <label for="depto">Departamento <span class="required-star">* (Obligatorio)</span></label>
-                  <input
-                    id="depto"
-                    v-model="formMovimiento.departamento"
-                    type="number"
-                    class="input-field"
-                    placeholder="Código departamento"
-                    required
-                  />
-                </div>
-                <div class="form-group">
-                  <label for="costo">Centro de Costo <span class="required-star">* (Obligatorio)</span></label>
-                  <input
-                    id="costo"
-                    v-model="formMovimiento.cCosto"
-                    type="number"
-                    class="input-field"
-                    placeholder="Código centro de costo"
-                    required
-                  />
-                </div>
-              </template>
-
-              <!-- Proyecto y Actividad (Obligatorio si jbno = true) -->
-              <template v-if="cuentaSeleccionada.requiereProyectoActividad">
-                <div class="form-group">
-                  <label for="proy">Proyecto <span class="required-star">* (Obligatorio)</span></label>
-                  <input
-                    id="proy"
-                    v-model="formMovimiento.proyecto"
-                    type="text"
-                    class="input-field"
-                    placeholder="Nombre o código de proyecto"
-                    required
-                  />
-                </div>
-                <div class="form-group">
-                  <label for="act">Actividad <span class="required-star">* (Obligatorio)</span></label>
-                  <input
-                    id="act"
-                    v-model="formMovimiento.actividad"
-                    type="text"
-                    class="input-field"
-                    placeholder="Código de actividad"
-                    required
-                  />
-                </div>
-              </template>
-            </div>
-
-            <div class="form-actions-row">
-              <button
-                type="button"
-                class="btn-cancelar-edicion"
-                v-if="indexMovimientoEditando !== null"
-                @click="limpiarFormularioMovimiento"
-              >
-                Cancelar Edición
-              </button>
-              <button type="button" class="btn-agregar-mov" @click="guardarMovimiento">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19"></line>
-                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                </svg>
-                <span>{{ indexMovimientoEditando !== null ? 'Actualizar Movimiento' : 'Agregar Movimiento al Asiento' }}</span>
-              </button>
-            </div>
-          </div>
-
           <!-- TABLA DEL ASIENTO CONTABLE (Cuenta, Débito, Crédito + Totales) -->
           <div class="asiento-table-container">
             <div class="asiento-table-header">
@@ -983,6 +907,21 @@ const volver = () => {
                 </span>
               </div>
             </div>
+          </div>
+
+          <!-- Botón para abrir modal de registrar movimiento -->
+          <div class="registrar-mov-action">
+            <button
+              type="button"
+              class="btn-agregar-mov"
+              @click="abrirModalMovimiento"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Registrar un movimiento</span>
+            </button>
           </div>
         </div>
 
@@ -1114,6 +1053,320 @@ const volver = () => {
       </section>
     </main>
 
+    <!-- MODAL PARA REGISTRAR MOVIMIENTO -->
+    <div v-if="mostrarModalMovimiento" class="modal-backdrop">
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-asiento-title">
+        <div class="modal-dialog-header">
+          <h3 id="modal-asiento-title" class="modal-title">Asiento Contable</h3>
+        </div>
+
+        <!-- PASO 1 DEL MODAL: Movimiento (Débito/Crédito) y Número de Cuenta -->
+        <div v-if="pasoModalMovimiento === 1" class="modal-mov-body">
+          <div class="form-group">
+            <label>Movimiento:</label>
+            <div class="radio-pills radio-pills-fit">
+              <button
+                type="button"
+                class="radio-btn"
+                :class="{ 'active-debito': tipoMovimientoModal === 'debito' }"
+                @click="tipoMovimientoModal = 'debito'"
+              >
+                Débito
+              </button>
+              <button
+                type="button"
+                class="radio-btn"
+                :class="{ 'active-credito': tipoMovimientoModal === 'credito' }"
+                @click="tipoMovimientoModal = 'credito'"
+              >
+                Crédito
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="modal-numero-cuenta">Número de Cuenta:</label>
+            <input
+              id="modal-numero-cuenta"
+              v-model="numeroCuentaModal"
+              type="text"
+              inputmode="numeric"
+              class="input-field"
+              :class="{ 'input-error': Boolean(errorCuentaModal) }"
+              placeholder="Ej. 11051005"
+              autocomplete="off"
+              @input="errorCuentaModal = ''"
+              @keyup.enter="validarYAvanzarModalMovimiento"
+            />
+            <span v-if="errorCuentaModal" class="field-error-text">{{ errorCuentaModal }}</span>
+            <a
+              href="#/cuentasPuc"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link-ayuda-puc"
+            >
+              ¿No sabes qué número de cuenta poner?
+            </a>
+          </div>
+        </div>
+
+        <!-- PASO 2 DEL MODAL: Monto / Base y campos condicionales -->
+        <div v-else-if="pasoModalMovimiento === 2" class="modal-mov-body">
+          <div class="modal-ref-box">
+            <span class="modal-ref-badge" :class="tipoMovimientoModal === 'debito' ? 'badge-debito' : 'badge-credito'">
+              {{ tipoMovimientoModal === 'debito' ? 'Débito' : 'Crédito' }}
+            </span>
+            <p class="modal-ref-cuenta">
+              <strong>{{ cuentaModalEncontrada?.cuenta }}</strong> — {{ cuentaModalEncontrada?.descripcion }}
+            </p>
+          </div>
+
+          <!-- Monto o Base (si basertncion es True) -->
+          <div class="form-group">
+            <label for="modal-valor">
+              {{ cuentaModalEncontrada?.basertncion ? 'Base' : 'Monto' }}
+              <span v-if="cuentaModalEncontrada?.basertncion" class="modal-porc-tag">
+                ({{ cuentaModalEncontrada.porcenretencion }}% retención)
+              </span>
+              <span class="required-star">*</span>
+            </label>
+            <input
+              id="modal-valor"
+              v-model="modalPaso2.valorStr"
+              type="text"
+              inputmode="decimal"
+              class="input-field"
+              :class="{ 'input-error': Boolean(erroresModalPaso2.valor) }"
+              :placeholder="cuentaModalEncontrada?.basertncion ? 'Ingresa el valor base (ej. 100000)' : 'Ingresa el monto (ej. 50000)'"
+              autocomplete="off"
+              @input="erroresModalPaso2.valor = ''"
+              @keydown.enter.prevent="enfocarSiguienteCampo"
+            />
+            <span v-if="erroresModalPaso2.valor" class="field-error-text">{{ erroresModalPaso2.valor }}</span>
+
+            <!-- Vista previa del cálculo de retención cuando basertncion es True -->
+            <div v-if="cuentaModalEncontrada?.basertncion && valorNumericoModal > 0" class="retencion-preview">
+              Valor calculado para <strong>{{ tipoMovimientoModal === 'debito' ? 'Débito' : 'Crédito' }}</strong>
+              ({{ cuentaModalEncontrada.porcenretencion }}%):
+              <strong>{{ formatearMoneda(montoFinalModal) }}</strong>
+            </div>
+          </div>
+
+          <!-- Descripción del movimiento -->
+          <div class="form-group">
+            <label for="modal-descripcion">Descripción del movimiento</label>
+            <input
+              id="modal-descripcion"
+              v-model="modalPaso2.descripcion"
+              type="text"
+              class="input-field"
+              placeholder="Ej. Pago de factura, entrada de mercancía..."
+              autocomplete="off"
+              @keydown.enter.prevent="enfocarSiguienteCampo"
+            />
+          </div>
+
+          <!-- Departamento y Centro de Costo (si dprtmntocsto === True) -->
+          <div v-if="cuentaModalEncontrada?.requiereDeptoCosto" class="form-grid-2">
+            <div class="form-group">
+              <label for="modal-depto">Departamento <span class="required-star">*</span></label>
+              <input
+                id="modal-depto"
+                v-model="modalPaso2.departamentoStr"
+                type="text"
+                class="input-field"
+                :class="{ 'input-error': Boolean(erroresModalPaso2.departamento) }"
+                placeholder="Ej. 1 o Administración"
+                autocomplete="off"
+                @input="erroresModalPaso2.departamento = ''"
+                @keydown.enter.prevent="enfocarSiguienteCampo"
+              />
+              <span v-if="erroresModalPaso2.departamento" class="field-error-text">{{ erroresModalPaso2.departamento }}</span>
+            </div>
+
+            <div class="form-group">
+              <label for="modal-ccosto">Centro de Costo <span class="required-star">*</span></label>
+              <input
+                id="modal-ccosto"
+                v-model="modalPaso2.cCostoStr"
+                type="text"
+                class="input-field"
+                :class="{ 'input-error': Boolean(erroresModalPaso2.cCosto) }"
+                placeholder="Ej. 1 o Ventas"
+                autocomplete="off"
+                @input="erroresModalPaso2.cCosto = ''"
+                @keydown.enter.prevent="enfocarSiguienteCampo"
+              />
+              <span v-if="erroresModalPaso2.cCosto" class="field-error-text">{{ erroresModalPaso2.cCosto }}</span>
+            </div>
+          </div>
+
+          <!-- Proyecto y Actividad (si jbno === True) -->
+          <div v-if="cuentaModalEncontrada?.requiereProyectoActividad" class="form-grid-2">
+            <div class="form-group">
+              <label for="modal-proyecto">Proyecto <span class="required-star">*</span></label>
+              <input
+                id="modal-proyecto"
+                v-model="modalPaso2.proyecto"
+                type="text"
+                class="input-field"
+                :class="{ 'input-error': Boolean(erroresModalPaso2.proyecto) }"
+                placeholder="Ej. aabbccddee"
+                autocomplete="off"
+                @input="erroresModalPaso2.proyecto = ''"
+                @keydown.enter.prevent="enfocarSiguienteCampo"
+              />
+              <span v-if="erroresModalPaso2.proyecto" class="field-error-text">{{ erroresModalPaso2.proyecto }}</span>
+            </div>
+
+            <div class="form-group">
+              <label for="modal-actividad">Actividad <span class="required-star">*</span></label>
+              <input
+                id="modal-actividad"
+                v-model="modalPaso2.actividad"
+                type="text"
+                class="input-field"
+                :class="{ 'input-error': Boolean(erroresModalPaso2.actividad) }"
+                placeholder="Ej. aaa"
+                autocomplete="off"
+                @input="erroresModalPaso2.actividad = ''"
+                @keydown.enter.prevent="enfocarSiguienteCampo"
+              />
+              <span v-if="erroresModalPaso2.actividad" class="field-error-text">{{ erroresModalPaso2.actividad }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- PASO 3 DEL MODAL: Resumen y Agregar -->
+        <div v-else class="modal-mov-body">
+          <div class="modal-ref-box">
+            <span class="modal-ref-badge" :class="tipoMovimientoModal === 'debito' ? 'badge-debito' : 'badge-credito'">
+              {{ tipoMovimientoModal === 'debito' ? 'Débito' : 'Crédito' }}: {{ formatearMoneda(montoFinalModal) }}
+            </span>
+            <p class="modal-ref-cuenta">
+              <strong>{{ cuentaModalEncontrada?.cuenta }}</strong> — {{ cuentaModalEncontrada?.descripcion }}
+            </p>
+            <p v-if="modalPaso2.descripcion.trim()" class="modal-body-text">
+              Descripción: <strong>{{ modalPaso2.descripcion.trim() }}</strong>
+            </p>
+            <p v-if="cuentaModalEncontrada?.basertncion" class="modal-body-text">
+              Base: <strong>{{ formatearMoneda(valorNumericoModal) }}</strong> ({{ cuentaModalEncontrada.porcenretencion }}%)
+            </p>
+            <p v-if="cuentaModalEncontrada?.requiereDeptoCosto" class="modal-body-text">
+              Depto: <strong>{{ modalPaso2.departamentoStr.trim() }}</strong> | C. Costo: <strong>{{ modalPaso2.cCostoStr.trim() }}</strong>
+            </p>
+            <p v-if="cuentaModalEncontrada?.requiereProyectoActividad" class="modal-body-text">
+              Proyecto: <strong>{{ modalPaso2.proyecto }}</strong> | Actividad: <strong>{{ modalPaso2.actividad }}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div class="modal-dialog-actions modal-actions-between">
+          <button
+            type="button"
+            class="btn-modal-warning"
+            @click="mostrarConfirmarCancelarMov = true"
+          >
+            Cancelar
+          </button>
+
+          <div class="modal-right-actions">
+            <button
+              v-if="pasoModalMovimiento > 1"
+              type="button"
+              class="btn-modal-secondary"
+              @click="pasoModalMovimiento--"
+            >
+              Anterior
+            </button>
+            <button
+              v-if="pasoModalMovimiento === 1"
+              type="button"
+              class="btn-modal-confirm"
+              @click="validarYAvanzarModalMovimiento"
+            >
+              Siguiente
+            </button>
+            <button
+              v-else-if="pasoModalMovimiento === 2"
+              type="button"
+              class="btn-modal-confirm"
+              @click="validarYAvanzarModalPaso2"
+            >
+              Siguiente
+            </button>
+            <button
+              v-else
+              type="button"
+              class="btn-modal-success"
+              @click="mostrarConfirmarAgregarMov = true"
+            >
+              {{ indexMovimientoEditando !== null ? 'Actualizar' : 'Agregar' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DIALOG DE CONFIRMACIÓN PARA AGREGAR EL MOVIMIENTO -->
+    <div v-if="mostrarConfirmarAgregarMov" class="modal-backdrop modal-backdrop-top">
+      <div class="modal-dialog modal-dialog-sm" role="alertdialog" aria-modal="true">
+        <div class="modal-dialog-header">
+          <h3 class="modal-title">¿Agregar movimiento?</h3>
+        </div>
+        <p class="modal-body-text">
+          ¿Estás seguro de agregar este movimiento de
+          <strong>{{ tipoMovimientoModal === 'debito' ? 'Débito' : 'Crédito' }}</strong>
+          por <strong>{{ formatearMoneda(montoFinalModal) }}</strong> a la cuenta
+          <strong>{{ cuentaModalEncontrada?.cuenta }}</strong>?
+        </p>
+        <div class="modal-dialog-actions">
+          <button
+            type="button"
+            class="btn-modal-warning"
+            @click="mostrarConfirmarAgregarMov = false"
+          >
+            No
+          </button>
+          <button
+            type="button"
+            class="btn-modal-success"
+            @click="confirmarAgregarMovimiento"
+          >
+            Sí, agregar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DIALOG DE CONFIRMACIÓN PARA CANCELAR EL MOVIMIENTO -->
+    <div v-if="mostrarConfirmarCancelarMov" class="modal-backdrop modal-backdrop-top">
+      <div class="modal-dialog modal-dialog-sm" role="alertdialog" aria-modal="true">
+        <div class="modal-dialog-header">
+          <h3 class="modal-title">¿Cancelar movimiento?</h3>
+        </div>
+        <p class="modal-body-text">
+          ¿Estás seguro de que deseas cancelar este movimiento contable? Se perderán los datos ingresados.
+        </p>
+        <div class="modal-dialog-actions">
+          <button
+            type="button"
+            class="btn-modal-cancel"
+            @click="mostrarConfirmarCancelarMov = false"
+          >
+            No
+          </button>
+          <button
+            type="button"
+            class="btn-modal-danger"
+            @click="confirmarCancelarMovimiento"
+          >
+            Sí, cancelar
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL DE CONFIRMACIÓN AL REGISTRAR -->
     <div v-if="mostrarModalConfirmacion" class="modal-backdrop">
       <div class="modal-dialog">
@@ -1174,7 +1427,7 @@ const volver = () => {
             <span class="batch-number">#{{ batchRegistrado }}</span>
           </div>
           <p style="font-size: 0.88rem; color: var(--text-muted); margin-top: 0.5rem;">
-            Presiona OK para regresar a la pantalla de inicio.
+            Presiona OK para iniciar un nuevo comprobante.
           </p>
         </div>
 

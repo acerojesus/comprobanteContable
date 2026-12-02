@@ -1,0 +1,115 @@
+.importar-page {
+  min-height: 100vh;
+  padding: 1.5rem 1rem;
+  background:
+    radial-gradient(at 0% 0%, rgba(46, 151, 212, 0.12) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(0, 212, 170, 0.08) 0px, transparent 45%),
+    linear-gradient(180deg, #F8FAFC 0%, #EFF6FF 50%, #F1F5F9 100%);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+@media (min-width: 768px) {
+  .importar-page {
+    padding: 2rem 2.5rem;
+  }
+}
+
+.importar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1.5rem;
+}
+
+.importar-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.importar-title {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--secondary);
+  letter-spacing: -0.02em;
+}
+
+@media (min-width: 768px) {
+  .importar-title {
+    font-size: 2rem;
+  }
+}
+
+.importar-subtitle {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.importar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.importar-page .btn-nav-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--secondary);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.importar-page .btn-nav-back:hover {
+  background: var(--surface-hover);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.importar-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.importar-placeholder {
+  flex: 1;
+  background: var(--surface);
+  border: 1px dashed var(--border-hover);
+  border-radius: 1rem;
+  padding: 3rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.5rem;
+}
+
+.importar-placeholder h2 {
+  font-size: 1.25rem;
+  color: var(--secondary);
+}
+
+.importar-placeholder p {
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}

@@ -5,6 +5,7 @@ import comprobanteContable from "../views/comprobanteContable.vue";
 import digitarComprobante from "../views/digitarComprobante.vue";
 import consultarMovimiento from "../views/consultarMovimiento.vue";
 import cuentasPuc from "../views/cuentasPuc.vue";
+import importarComprobante from "../views/importarComprobante.vue";
 
 const rutas = [
   { path: "/", name: "inicio", component: inicio },
@@ -13,6 +14,7 @@ const rutas = [
   { path: "/digitarComprobante", name: "digitarComprobante", component: digitarComprobante },
   { path: "/consultarMovimiento", name: "consultarMovimiento", component: consultarMovimiento },
   { path: "/cuentasPuc", name: "cuentasPuc", component: cuentasPuc },
+  { path: "/importarComprobante", name: "importarComprobante", component: importarComprobante },
 ];
 
 const router = createRouter({
