@@ -27,7 +27,7 @@ const irADigitarComprobante = () => {
 };
 
 const irABuscarComprobante = () => {
-  router.push('/buscarComprobante');
+  router.push('/consultarMovimiento');
 };
 </script>
 

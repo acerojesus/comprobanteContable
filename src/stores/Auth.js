@@ -8,12 +8,25 @@ export const useAuthStore = defineStore(
     const userName = ref("");
     const nombre = ref("");
     const empresa = ref("");
+    const clave = ref("");
+    const tokenTimestamp = ref(0);
+
+    const ONE_HOUR_MS = 60 * 60 * 1000;
 
     const setSession = (data) => {
       token.value = data.token || "";
       userName.value = data.userName || "";
       nombre.value = data.nombre || "";
       empresa.value = data.empresa || "";
+      if (data.clave !== undefined) {
+        clave.value = data.clave || "";
+      }
+      tokenTimestamp.value = Date.now();
+    };
+
+    const updateToken = (newToken) => {
+      token.value = newToken || "";
+      tokenTimestamp.value = Date.now();
     };
 
     const clearSession = () => {
@@ -21,6 +34,37 @@ export const useAuthStore = defineStore(
       userName.value = "";
       nombre.value = "";
       empresa.value = "";
+      clave.value = "";
+      tokenTimestamp.value = 0;
+    };
+
+    const canRenew = () => {
+      return Boolean(empresa.value && userName.value && clave.value);
+    };
+
+    const needsRenewal = (maxAgeMs = ONE_HOUR_MS) => {
+      if (!token.value) return false;
+      if (!tokenTimestamp.value) return true;
+      if (Date.now() - tokenTimestamp.value >= maxAgeMs) return true;
+
+      // También verificamos el claim 'exp' del JWT si es decodificable
+      try {
+        const parts = token.value.split(".");
+        if (parts.length === 3) {
+          const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+          if (payload.exp) {
+            const expMs = payload.exp * 1000;
+            // Renovar si ya expiró o le quedan menos de 5 minutos
+            if (Date.now() >= expMs - 5 * 60 * 1000) {
+              return true;
+            }
+          }
+        }
+      } catch {
+        // Si no se puede decodificar, se confía en tokenTimestamp
+      }
+
+      return false;
     };
 
     return {
@@ -28,8 +72,13 @@ export const useAuthStore = defineStore(
       userName,
       nombre,
       empresa,
+      clave,
+      tokenTimestamp,
       setSession,
+      updateToken,
       clearSession,
+      canRenew,
+      needsRenewal,
     };
   },
   { persist: true }

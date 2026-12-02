@@ -1,16 +1,23 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { postData } from '../services/apiCliente.js';
 import { useAuthStore } from '../stores/Auth.js';
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
+
+const destinoPostLogin = () => {
+  return typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+    ? route.query.redirect
+    : '/comprobanteContable';
+};
 
 // Si ya tiene sesión con token, redirige directamente
 onMounted(() => {
   if (authStore.token) {
-    router.replace('/comprobanteContable');
+    router.replace(destinoPostLogin());
   }
 });
 
@@ -52,10 +59,11 @@ const handleLogin = async () => {
         token: response.data.token,
         userName: response.data.userName,
         nombre: response.data.nombre,
-        empresa: response.data.empresa
+        empresa: response.data.empresa,
+        clave: formData.clave
       });
 
-      router.push('/comprobanteContable');
+      router.push(destinoPostLogin());
     } else {
       errorMessage.value =
         typeof response === 'string'

@@ -212,18 +212,18 @@
   padding: 1rem 2rem 2.5rem;
 }
 
-/* Sistema Grid modular */
-.modules-grid {
+/* Sistema Grid modular: 2 en 2, 1 en pantallas pequeñas y card impar centrada */
+.inicio-container .modules-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(4, 1fr);
   max-width: 900px;
   width: 100%;
   gap: 1.5rem;
-  justify-content: center;
 }
 
 /* Card más compacta (menor altura) */
-.module-card {
+.inicio-container .module-card {
+  grid-column: span 2;
   position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -237,6 +237,22 @@
   flex-direction: column;
   justify-content: space-between;
   min-height: auto;
+}
+
+/* Si la última card queda sola en su fila (impar), se centra en el grid */
+.inicio-container .module-card:last-child:nth-child(odd) {
+  grid-column: 2 / span 2;
+}
+
+@media (max-width: 700px) {
+  .inicio-container .modules-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .inicio-container .module-card,
+  .inicio-container .module-card:last-child:nth-child(odd) {
+    grid-column: span 1;
+  }
 }
 
 .module-card:hover {

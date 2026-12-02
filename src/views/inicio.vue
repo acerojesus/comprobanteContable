@@ -13,7 +13,25 @@ const irAComprobante = () => {
   if (authStore.token) {
     router.push('/comprobanteContable');
   } else {
-    router.push('/login');
+    router.push({ path: '/login', query: { redirect: '/comprobanteContable' } });
+  }
+};
+
+const irAConsultarMovimiento = () => {
+  isMenuOpen.value = false;
+  if (authStore.token) {
+    router.push('/consultarMovimiento');
+  } else {
+    router.push({ path: '/login', query: { redirect: '/consultarMovimiento' } });
+  }
+};
+
+const irACuentasPuc = () => {
+  isMenuOpen.value = false;
+  if (authStore.token) {
+    router.push('/cuentasPuc');
+  } else {
+    router.push({ path: '/login', query: { redirect: '/cuentasPuc' } });
   }
 };
 
@@ -58,6 +76,22 @@ const toggleMenu = () => {
           </svg>
           <span>Comprobante Contable</span>
         </div>
+
+        <div class="drawer-item" @click="irAConsultarMovimiento">
+          <svg class="drawer-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>Consultar Movimiento</span>
+        </div>
+
+        <div class="drawer-item" @click="irACuentasPuc">
+          <svg class="drawer-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+          <span>Cuentas PUC</span>
+        </div>
       </div>
     </aside>
 
@@ -100,6 +134,62 @@ const toggleMenu = () => {
 
           <div class="card-action">
             <span>Acceder al módulo</span>
+            <svg class="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </div>
+        </article>
+
+        <article class="module-card" @click="irAConsultarMovimiento" role="button" tabindex="0">
+          <div class="card-glow"></div>
+          <div class="card-top">
+            <div class="card-icon-wrapper">
+              <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </div>
+            <span class="card-tag">Consultas</span>
+          </div>
+
+          <div class="card-info">
+            <h2 class="card-title">Consultar Movimiento</h2>
+            <p class="card-description">
+              Filtra y consulta movimientos contables por NIT, batch, tipo de documento y periodo.
+            </p>
+          </div>
+
+          <div class="card-action">
+            <span>Consultar registros</span>
+            <svg class="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </div>
+        </article>
+
+        <article class="module-card" @click="irACuentasPuc" role="button" tabindex="0">
+          <div class="card-glow"></div>
+          <div class="card-top">
+            <div class="card-icon-wrapper">
+              <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              </svg>
+            </div>
+            <span class="card-tag">Catálogo</span>
+          </div>
+
+          <div class="card-info">
+            <h2 class="card-title">Cuentas PUC</h2>
+            <p class="card-description">
+              Explora y gestiona el Plan Único de Cuentas, naturalezas y parámetros contables.
+            </p>
+          </div>
+
+          <div class="card-action">
+            <span>Acceder al catálogo</span>
             <svg class="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>
