@@ -22,6 +22,21 @@ const mensaje = ref('');
 const errorMensaje = ref('');
 const haBuscado = ref(false);
 const movimientoSeleccionado = ref(null);
+const nitCopiado = ref(null);
+
+const copiarNit = async (nit) => {
+  try {
+    await navigator.clipboard.writeText(String(nit));
+    nitCopiado.value = String(nit);
+    setTimeout(() => {
+      if (nitCopiado.value === String(nit)) {
+        nitCopiado.value = null;
+      }
+    }, 1600);
+  } catch (err) {
+    console.error('No se pudo copiar el NIT:', err);
+  }
+};
 
 const abrirDetalle = (item) => {
   movimientoSeleccionado.value = item;
@@ -473,7 +488,26 @@ const cerrarSesion = () => {
             <div class="card-row-primary">
               <div class="field-group">
                 <span class="field-label">NIT</span>
-                <span class="field-value highlight">{{ item.nit }}</span>
+                <div class="nit-copy-group">
+                  <span class="field-value highlight">{{ item.nit }}</span>
+                  <button
+                    v-if="tieneTexto(item.nit)"
+                    type="button"
+                    class="btn-copy-nit"
+                    :class="{ copied: nitCopiado === String(item.nit) }"
+                    @click="copiarNit(item.nit)"
+                    :title="nitCopiado === String(item.nit) ? '¡Copiado!' : 'Copiar NIT'"
+                  >
+                    <svg v-if="nitCopiado !== String(item.nit)" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                    <span>{{ nitCopiado === String(item.nit) ? 'Copiado' : 'Copiar' }}</span>
+                  </button>
+                </div>
               </div>
 
               <div class="field-group">
