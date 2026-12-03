@@ -31,7 +31,9 @@ const filtroFechas = reactive({
 const consultandoFacturas = ref(false);
 const errorFacturas = ref('');
 const facturas = ref([]);
+const totalRegistros = ref(0);
 const haConsultado = ref(false);
+const cachePaginas = new Map();
 
 // Copiado al portapapeles
 const refCopiada = ref(null);
@@ -57,7 +59,14 @@ const itemsFactura = computed(() => {
       : [];
 
   return arr.map((it) => {
-    const iva = it.jtax?.jiva || (it.jtax && Object.values(it.jtax)[0]) || null;
+    const taxObj = it.jtax?.jiva || (it.jtax && Object.values(it.jtax)[0]) || null;
+    const impuestoValor = Number(taxObj?.namount ?? it.ntaxamount ?? taxObj?.nvalue ?? 0) || 0;
+    const baseValor = Number(taxObj?.nbaseamount ?? it.nusertotal ?? it.ntotal ?? 0) || 0;
+    const totalConImpuesto =
+      taxObj && taxObj.nbaseamount !== undefined
+        ? baseValor + impuestoValor
+        : baseValor + impuestoValor;
+
     return {
       descripcion: it.sdescription || it.scustomname || 'Sin descripción',
       itemId: it.sitemid || it.rproduct || it.scode || '—',
@@ -65,10 +74,10 @@ const itemsFactura = computed(() => {
       marca: tieneTexto(it.sbrandname) ? it.sbrandname : '—',
       cantidad: it.nquantity ?? it.icount ?? '0',
       precioUnitario: it.nunitprice ?? it.nprice ?? 0,
-      impuestoNombre: it.staxname || iva?.sname || '—',
-      impuestoId: it.ntaxid || (iva?.nrate !== undefined ? `${iva.nrate}%` : '—'),
-      impuestoValor: it.ntaxamount ?? iva?.nvalue ?? 0,
-      total: it.nusertotal ?? it.ntotal ?? 0
+      impuestoNombre: taxObj?.sname || it.staxname || '—',
+      impuestoId: it.ntaxid || (taxObj?.nrate !== undefined ? `${taxObj.nrate}%` : '—'),
+      impuestoValor,
+      total: totalConImpuesto
     };
   });
 });
@@ -223,12 +232,7 @@ const POR_PAGINA = 20;
 const paginaActual = ref(1);
 
 const totalPaginas = computed(() => {
-  return Math.max(1, Math.ceil(facturas.value.length / POR_PAGINA));
-});
-
-const facturasPaginadas = computed(() => {
-  const inicio = (paginaActual.value - 1) * POR_PAGINA;
-  return facturas.value.slice(inicio, inicio + POR_PAGINA);
+  return Math.max(1, Math.ceil(totalRegistros.value / POR_PAGINA));
 });
 
 onMounted(() => {
@@ -292,17 +296,18 @@ const conectarTaxxa = async () => {
   }
 };
 
-const consultarFacturas = async () => {
+const cargarPaginaFacturas = async (numPagina = 1) => {
   errorFacturas.value = '';
 
-  if (!filtroFechas.desde || !filtroFechas.hasta) {
-    errorFacturas.value = 'Selecciona la fecha desde y hasta.';
+  if (cachePaginas.has(numPagina)) {
+    facturas.value = cachePaginas.get(numPagina);
+    paginaActual.value = numPagina;
     return;
   }
 
   consultandoFacturas.value = true;
   haConsultado.value = true;
-  paginaActual.value = 1;
+  const iStart = (numPagina - 1) * POR_PAGINA;
 
   try {
     const response = await getData(
@@ -310,7 +315,8 @@ const consultarFacturas = async () => {
       {
         dominio: authStore.taxxaDominio,
         desde: filtroFechas.desde,
-        hasta: filtroFechas.hasta
+        hasta: filtroFechas.hasta,
+        iStart
       },
       null,
       {
@@ -319,17 +325,26 @@ const consultarFacturas = async () => {
     );
 
     const rawJret = response?.jret ?? response?.data?.jret ?? response?.data ?? null;
+    let lista = [];
 
     if (Array.isArray(rawJret)) {
-      facturas.value = rawJret;
+      lista = rawJret;
     } else if (rawJret && typeof rawJret === 'object') {
-      facturas.value = Object.values(rawJret);
-    } else {
-      facturas.value = [];
-      if (response && response.rerror && response.rerror !== 0) {
-        errorFacturas.value = response.smessage || response.message || 'Error al consultar facturas en Taxxa.';
-      }
+      lista = Object.values(rawJret);
+    } else if (response && response.rerror && response.rerror !== 0) {
+      errorFacturas.value = response.smessage || response.message || 'Error al consultar facturas en Taxxa.';
     }
+
+    const icount = response?.icount ?? response?.data?.icount;
+    if (typeof icount === 'number' && !isNaN(icount)) {
+      totalRegistros.value = icount;
+    } else if (numPagina === 1) {
+      totalRegistros.value = lista.length;
+    }
+
+    facturas.value = lista;
+    paginaActual.value = numPagina;
+    cachePaginas.set(numPagina, lista);
   } catch (error) {
     console.error('Error al consultar facturas Taxxa:', error);
     facturas.value = [];
@@ -344,9 +359,28 @@ const consultarFacturas = async () => {
   }
 };
 
+const consultarFacturas = async () => {
+  if (!filtroFechas.desde || !filtroFechas.hasta) {
+    errorFacturas.value = 'Selecciona la fecha desde y hasta.';
+    return;
+  }
+  cachePaginas.clear();
+  totalRegistros.value = 0;
+  await cargarPaginaFacturas(1);
+};
+
+const irAPagina = (numPagina) => {
+  if (consultandoFacturas.value) return;
+  if (numPagina < 1 || numPagina > totalPaginas.value) return;
+  cargarPaginaFacturas(numPagina);
+};
+
 const desconectarTaxxa = () => {
   authStore.clearTaxxaSession();
+  cachePaginas.clear();
   facturas.value = [];
+  totalRegistros.value = 0;
+  paginaActual.value = 1;
   haConsultado.value = false;
   errorFacturas.value = '';
 };
@@ -554,12 +588,14 @@ const cerrarSesion = () => {
       <!-- Listado de Facturas (Cards de 2 Filas estilo consultarMovimiento) -->
       <section v-if="facturas.length > 0" class="taxxa-results-container">
         <div class="taxxa-results-header">
-          <h2 class="taxxa-results-count">Facturas Encontradas ({{ facturas.length }})</h2>
+          <h2 class="taxxa-results-count">
+            Facturas Encontradas ({{ totalRegistros || facturas.length }})
+          </h2>
           <span class="taxxa-page-badge">Página {{ paginaActual }} de {{ totalPaginas }}</span>
         </div>
 
         <article
-          v-for="(item, idx) in facturasPaginadas"
+          v-for="(item, idx) in facturas"
           :key="item.rtaxxadocument || item.sref || idx"
           class="factura-card"
         >
@@ -636,15 +672,28 @@ const cerrarSesion = () => {
           </div>
         </article>
 
-        <!-- Paginación -->
+        <!-- Paginación servidor (20 en 20 con iStart) -->
         <div v-if="totalPaginas > 1" class="taxxa-pagination">
           <button
             type="button"
             class="btn-taxxa-page"
-            :disabled="paginaActual <= 1"
-            @click="paginaActual--"
+            :disabled="paginaActual <= 1 || consultandoFacturas"
+            @click="irAPagina(paginaActual - 1)"
           >
             ← Anterior
+          </button>
+          <button
+            type="button"
+            class="btn-taxxa-page"
+            :disabled="paginaActual <= 1 || consultandoFacturas"
+            @click="irAPagina(1)"
+            title="Ir a la primera página"
+            aria-label="Ir a la primera página"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
           </button>
           <span class="taxxa-pagination-info">
             Página <strong>{{ paginaActual }}</strong> de <strong>{{ totalPaginas }}</strong>
@@ -652,10 +701,10 @@ const cerrarSesion = () => {
           <button
             type="button"
             class="btn-taxxa-page"
-            :disabled="paginaActual >= totalPaginas"
-            @click="paginaActual++"
+            :disabled="paginaActual >= totalPaginas || consultandoFacturas"
+            @click="irAPagina(paginaActual + 1)"
           >
-            Siguiente →
+            {{ consultandoFacturas ? 'Cargando...' : 'Siguiente →' }}
           </button>
         </div>
       </section>
