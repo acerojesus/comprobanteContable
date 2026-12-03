@@ -409,6 +409,13 @@
   box-shadow: 0 0 6px var(--success);
 }
 
+.taxxa-session-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
 .btn-desconectar-taxxa {
   padding: 0.4rem 0.85rem;
   background: var(--surface);
@@ -425,6 +432,23 @@
   background: var(--taxxa-orange-soft);
   border-color: var(--taxxa-orange);
   color: var(--taxxa-orange);
+}
+
+.btn-cerrar-taxxa {
+  padding: 0.4rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--danger);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-cerrar-taxxa:hover {
+  background: var(--danger-bg);
+  border-color: var(--danger);
 }
 
 .taxxa-date-form {

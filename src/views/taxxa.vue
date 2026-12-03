@@ -351,6 +351,11 @@ const desconectarTaxxa = () => {
   errorFacturas.value = '';
 };
 
+const cerrarSesionTaxxa = () => {
+  desconectarTaxxa();
+  router.push('/');
+};
+
 const formatearMoneda = (valor) => {
   if (valor === undefined || valor === null || valor === '') return '$0,00';
   return new Intl.NumberFormat('es-CO', {
@@ -499,11 +504,16 @@ const cerrarSesion = () => {
         <div class="taxxa-session-bar">
           <div class="taxxa-connected-badge">
             <span class="connected-dot"></span>
-            <span>Conectado a Taxxa</span>
+            <span>Sesión Taxxa activa</span>
           </div>
-          <button type="button" class="btn-desconectar-taxxa" @click="desconectarTaxxa">
-            Cambiar cuenta Taxxa
-          </button>
+          <div class="taxxa-session-actions">
+            <button type="button" class="btn-desconectar-taxxa" @click="desconectarTaxxa">
+              Cambiar cuenta Taxxa
+            </button>
+            <button type="button" class="btn-cerrar-taxxa" @click="cerrarSesionTaxxa">
+              Cerrar sesión Taxxa
+            </button>
+          </div>
         </div>
 
         <form class="taxxa-date-form" @submit.prevent="consultarFacturas">
