@@ -6,17 +6,16 @@ import axiosInstance from '../plugins/axios.js';
  * @param {object} params - Parámetros de consulta opcionales
  */
 
-export const getData = async (url, params = {}, data = null) => {
+export const getData = async (url, params = {}, data = null, headers = {}) => {
   const config = {
     method: 'get',
     url,
     params,
+    headers: { ...headers },
   };
   if (data !== null) {
     config.data = data;
-    config.headers = {
-      'Content-Type': 'application/json'
-    };
+    config.headers['Content-Type'] = 'application/json';
   }
   const response = await axiosInstance.request(config);
   return response.data;

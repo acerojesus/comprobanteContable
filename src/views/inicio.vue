@@ -31,7 +31,16 @@ const irACuentasPuc = () => {
   if (authStore.token) {
     router.push('/cuentasPuc');
   } else {
-    router.push({ path: '/login', query: { redirect: '/cuentasPuc' } });
+    router.push('/login');
+  }
+};
+
+const irATaxxa = () => {
+  isMenuOpen.value = false;
+  if (authStore.token) {
+    router.push('/taxxa');
+  } else {
+    router.push('/login');
   }
 };
 
@@ -91,6 +100,15 @@ const toggleMenu = () => {
             <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
           </svg>
           <span>Cuentas PUC</span>
+        </div>
+
+        <div class="drawer-item" @click="irATaxxa">
+          <svg class="drawer-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Taxxa</span>
         </div>
       </div>
     </aside>
@@ -190,6 +208,35 @@ const toggleMenu = () => {
 
           <div class="card-action">
             <span>Acceder al catálogo</span>
+            <svg class="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </div>
+        </article>
+
+        <article class="module-card" @click="irATaxxa" role="button" tabindex="0">
+          <div class="card-glow"></div>
+          <div class="card-top">
+            <div class="card-icon-wrapper">
+              <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+            </div>
+            <span class="card-tag">Taxxa</span>
+          </div>
+
+          <div class="card-info">
+            <h2 class="card-title">Taxxa</h2>
+            <p class="card-description">
+              Importar desde Taxxa
+            </p>
+          </div>
+
+          <div class="card-action">
+            <span>Importar desde Taxxa</span>
             <svg class="action-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>

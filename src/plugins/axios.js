@@ -88,8 +88,12 @@ axiosInstance.interceptors.request.use(
 
     const token = authStore.token;
     if (token) {
-      config.headers['x-token'] = token;
-      config.headers['Authorization'] = `Bearer ${token}`;
+      if (!config.headers['x-token']) {
+        config.headers['x-token'] = token;
+      }
+      if (!config.headers['Authorization']) {
+        config.headers['Authorization'] = `Bearer ${token}`;
+      }
     }
     return config;
   },

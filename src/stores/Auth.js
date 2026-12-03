@@ -10,6 +10,8 @@ export const useAuthStore = defineStore(
     const empresa = ref("");
     const clave = ref("");
     const tokenTimestamp = ref(0);
+    const taxxaToken = ref("");
+    const taxxaDominio = ref("");
 
     const ONE_HOUR_MS = 60 * 60 * 1000;
 
@@ -29,6 +31,18 @@ export const useAuthStore = defineStore(
       tokenTimestamp.value = Date.now();
     };
 
+    const setTaxxaSession = (stoken, dominio = "") => {
+      taxxaToken.value = stoken || "";
+      if (dominio) {
+        taxxaDominio.value = dominio;
+      }
+    };
+
+    const clearTaxxaSession = () => {
+      taxxaToken.value = "";
+      taxxaDominio.value = "";
+    };
+
     const clearSession = () => {
       token.value = "";
       userName.value = "";
@@ -36,6 +50,8 @@ export const useAuthStore = defineStore(
       empresa.value = "";
       clave.value = "";
       tokenTimestamp.value = 0;
+      taxxaToken.value = "";
+      taxxaDominio.value = "";
     };
 
     const canRenew = () => {
@@ -74,8 +90,12 @@ export const useAuthStore = defineStore(
       empresa,
       clave,
       tokenTimestamp,
+      taxxaToken,
+      taxxaDominio,
       setSession,
       updateToken,
+      setTaxxaSession,
+      clearTaxxaSession,
       clearSession,
       canRenew,
       needsRenewal,
