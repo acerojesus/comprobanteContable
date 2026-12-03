@@ -43,13 +43,82 @@ const cargandoDetalle = ref(false);
 const errorDetalle = ref('');
 const detalleRaw = ref(null); // Respuesta JSON completa para descargar/copiar
 const detalleFactura = ref(null); // jret extraído
+const facturaListaSeleccionada = ref(null);
 
 const itemsFactura = computed(() => {
-  const rawItems = detalleFactura.value?.adocumentitems;
+  const f = detalleFactura.value;
+  if (!f) return [];
+  const rawItems = f.adocumentitems ?? f.jdocumentitems;
   if (!rawItems) return [];
-  if (Array.isArray(rawItems)) return rawItems;
-  if (typeof rawItems === 'object') return Object.values(rawItems);
-  return [];
+  const arr = Array.isArray(rawItems)
+    ? rawItems
+    : typeof rawItems === 'object'
+      ? Object.values(rawItems)
+      : [];
+
+  return arr.map((it) => {
+    const iva = it.jtax?.jiva || (it.jtax && Object.values(it.jtax)[0]) || null;
+    return {
+      descripcion: it.sdescription || it.scustomname || 'Sin descripción',
+      itemId: it.sitemid || it.rproduct || it.scode || '—',
+      itemIdType: it.sitemidtype || it.wproductcodetype || '—',
+      marca: tieneTexto(it.sbrandname) ? it.sbrandname : '—',
+      cantidad: it.nquantity ?? it.icount ?? '0',
+      precioUnitario: it.nunitprice ?? it.nprice ?? 0,
+      impuestoNombre: it.staxname || iva?.sname || '—',
+      impuestoId: it.ntaxid || (iva?.nrate !== undefined ? `${iva.nrate}%` : '—'),
+      impuestoValor: it.ntaxamount ?? iva?.nvalue ?? 0,
+      total: it.nusertotal ?? it.ntotal ?? 0
+    };
+  });
+});
+
+const docCompradorDetalle = computed(() => {
+  const b = detalleFactura.value?.jbuyer;
+  const doc =
+    b?.jpartylegalentity?.sdocno ||
+    b?.sdocid ||
+    b?.jlegalentity?.spartylegalentitycompanyid ||
+    facturaListaSeleccionada.value?.scustomerdocid ||
+    '';
+  const tipo = b?.wdoctype || b?.jpartylegalentity?.wdoctype || '';
+  if (!doc) return '—';
+  return tipo ? `${tipo} ${doc}` : String(doc);
+});
+
+const docEmisorDetalle = computed(() => {
+  const s = detalleFactura.value?.jseller;
+  return (
+    s?.jpartylegalentity?.sdocno ||
+    s?.sdocid ||
+    s?.jlegalentity?.spartylegalentitycompanyid ||
+    '—'
+  );
+});
+
+const tipoPagoDetalle = computed(() => {
+  const f = detalleFactura.value;
+  return (
+    f?.spaymenttype ||
+    f?.wpaymentmeans ||
+    facturaListaSeleccionada.value?.spaymentmeansid ||
+    ''
+  );
+});
+
+const totalPagarDetalle = computed(() => {
+  const f = detalleFactura.value;
+  if (f?.npayableamount !== undefined && f?.npayableamount !== null) return f.npayableamount;
+  if (f?.ntotal !== undefined && f?.ntotal !== null) return f.ntotal;
+  if (facturaListaSeleccionada.value?.ntotal !== undefined) return facturaListaSeleccionada.value.ntotal;
+  return itemsFactura.value.reduce((acc, it) => acc + (Number(it.total) || 0), 0);
+});
+
+const subtotalDetalle = computed(() => {
+  const f = detalleFactura.value;
+  if (f?.nlineextensionamount !== undefined && f?.nlineextensionamount !== null) return f.nlineextensionamount;
+  if (f?.nsubtotal !== undefined && f?.nsubtotal !== null) return f.nsubtotal;
+  return totalPagarDetalle.value;
 });
 
 const labelTipoPago = (codigo) => {
@@ -87,6 +156,7 @@ const abrirDetalleFactura = async (item) => {
   errorDetalle.value = '';
   detalleRaw.value = null;
   detalleFactura.value = null;
+  facturaListaSeleccionada.value = item;
   jsonCopiado.value = false;
 
   try {
@@ -624,7 +694,7 @@ const cerrarSesion = () => {
               </div>
               <div class="taxxa-detail-item">
                 <span class="factura-label">Tipo de Pago</span>
-                <span class="factura-value">{{ labelTipoPago(detalleFactura.spaymenttype) }}</span>
+                <span class="factura-value">{{ labelTipoPago(tipoPagoDetalle) }}</span>
               </div>
               <div class="taxxa-detail-item">
                 <span class="factura-label">Fecha de Emisión</span>
@@ -636,11 +706,11 @@ const cerrarSesion = () => {
               </div>
               <div class="taxxa-detail-item">
                 <span class="factura-label">Subtotal</span>
-                <span class="factura-value">{{ formatearMoneda(detalleFactura.nlineextensionamount) }}</span>
+                <span class="factura-value">{{ formatearMoneda(subtotalDetalle) }}</span>
               </div>
               <div class="taxxa-detail-item">
                 <span class="factura-label">Total a Pagar</span>
-                <span class="factura-value total">{{ formatearMoneda(detalleFactura.npayableamount) }}</span>
+                <span class="factura-value total">{{ formatearMoneda(totalPagarDetalle) }}</span>
               </div>
             </div>
           </div>
@@ -655,17 +725,15 @@ const cerrarSesion = () => {
               </div>
               <div class="taxxa-detail-item">
                 <span class="factura-label">NIT Emisor</span>
-                <span class="factura-value">{{ detalleFactura.jseller?.sdocid || '—' }}</span>
+                <span class="factura-value">{{ docEmisorDetalle }}</span>
               </div>
               <div class="taxxa-detail-item">
                 <span class="factura-label">Comprador (Cliente)</span>
-                <span class="factura-value">{{ detalleFactura.jbuyer?.sbuyername || detalleFactura.jbuyer?.scustomername || '—' }}</span>
+                <span class="factura-value">{{ detalleFactura.jbuyer?.sbuyername || detalleFactura.jbuyer?.scustomername || facturaListaSeleccionada?.scustomername || '—' }}</span>
               </div>
               <div class="taxxa-detail-item">
                 <span class="factura-label">Documento Comprador</span>
-                <span class="factura-value">
-                  {{ detalleFactura.jbuyer?.wdoctype ? `${detalleFactura.jbuyer.wdoctype} ` : '' }}{{ detalleFactura.jbuyer?.sdocid || '—' }}
-                </span>
+                <span class="factura-value">{{ docCompradorDetalle }}</span>
               </div>
               <div class="taxxa-detail-item" v-if="detalleFactura.jbuyer?.jcontact?.semail">
                 <span class="factura-label">Correo Comprador</span>
@@ -678,7 +746,7 @@ const cerrarSesion = () => {
             </div>
           </div>
 
-          <!-- Ítems de la Factura (adocumentitems) -->
+          <!-- Ítems de la Factura (adocumentitems / jdocumentitems) -->
           <div class="taxxa-modal-section">
             <h4 class="taxxa-section-title">Ítems de la Factura ({{ itemsFactura.length }})</h4>
             <div v-if="itemsFactura.length > 0" class="taxxa-items-list">
@@ -688,17 +756,17 @@ const cerrarSesion = () => {
                 class="taxxa-item-card"
               >
                 <div class="taxxa-item-header">
-                  <span class="taxxa-item-desc">{{ prod.sdescription || 'Sin descripción' }}</span>
-                  <span class="factura-value total">{{ formatearMoneda(prod.nusertotal) }}</span>
+                  <span class="taxxa-item-desc">{{ prod.descripcion }}</span>
+                  <span class="factura-value total">{{ formatearMoneda(prod.total) }}</span>
                 </div>
                 <div class="taxxa-item-meta">
-                  <span><strong>ID Ítem:</strong> {{ prod.sitemid || '—' }}</span>
-                  <span><strong>Tipo ID:</strong> {{ prod.sitemidtype || '—' }}</span>
-                  <span><strong>Marca:</strong> {{ tieneTexto(prod.sbrandname) ? prod.sbrandname : '—' }}</span>
-                  <span><strong>Cantidad:</strong> {{ prod.nquantity || '0' }}</span>
-                  <span><strong>Precio Unit.:</strong> {{ formatearMoneda(prod.nunitprice) }}</span>
-                  <span><strong>Impuesto:</strong> {{ prod.staxname || '—' }} ({{ prod.ntaxid || '—' }})</span>
-                  <span><strong>Valor Impuesto:</strong> {{ formatearMoneda(prod.ntaxamount) }}</span>
+                  <span><strong>ID Ítem:</strong> {{ prod.itemId }}</span>
+                  <span><strong>Tipo ID:</strong> {{ prod.itemIdType }}</span>
+                  <span><strong>Marca:</strong> {{ prod.marca }}</span>
+                  <span><strong>Cantidad:</strong> {{ prod.cantidad }}</span>
+                  <span><strong>Precio Unit.:</strong> {{ formatearMoneda(prod.precioUnitario) }}</span>
+                  <span><strong>Impuesto:</strong> {{ prod.impuestoNombre }} ({{ prod.impuestoId }})</span>
+                  <span><strong>Valor Impuesto:</strong> {{ formatearMoneda(prod.impuestoValor) }}</span>
                 </div>
               </div>
             </div>
