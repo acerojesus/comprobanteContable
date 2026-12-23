@@ -23,6 +23,8 @@ const mensajeErrorPuc = ref('');
 const cabecera = reactive({
   nitTercero: '',
   observaciones: '',
+  cruce: '',
+  referencia: '',
   usarFechaManual: false,
   fecha: new Date().toISOString().slice(0, 10) // YYYY-MM-DD
 });
@@ -206,7 +208,6 @@ const confirmarAgregarMovimiento = () => {
     debito: tipoMovimientoModal.value === 'debito' ? montoFinalModal.value : 0,
     credito: tipoMovimientoModal.value === 'credito' ? montoFinalModal.value : 0,
     descripcion: modalPaso2.descripcion.trim() || cuenta.descripcion || 'Movimiento contable',
-    cruce: null,
     base: cuenta.basertncion ? valorNumericoModal.value : 0,
     departamento: cuenta.requiereDeptoCosto ? modalPaso2.departamentoStr.trim() : null,
     cCosto: cuenta.requiereDeptoCosto ? modalPaso2.cCostoStr.trim() : null,
@@ -235,7 +236,6 @@ const formMovimiento = reactive({
   debito: 0,
   credito: 0,
   descripcion: '',
-  cruce: '',
   base: 0,
   departamento: '',
   cCosto: '',
@@ -367,24 +367,10 @@ const cumpleMinimoMovimientos = computed(() => {
   return movimientos.value.length >= minimoMovimientosRequeridos.value;
 });
 
-// Validación de número de cruce uniforme (si se envía, debe ser igual en todos)
-const crucesValidos = computed(() => {
-  const cruces = movimientos.value
-    .map((m) => (m.cruce !== undefined && m.cruce !== null ? String(m.cruce).trim() : ''))
-    .filter((c) => c !== '');
-
-  if (cruces.length === 0) return true; // Ninguno tiene cruce (válido)
-  // Si alguno tiene cruce, todos los movimientos deben tener el mismo cruce
-  if (cruces.length !== movimientos.value.length) return false;
-  const primerCruce = cruces[0];
-  return cruces.every((c) => c === primerCruce);
-});
-
 const paso2Valido = computed(() => {
   return (
     cumpleMinimoMovimientos.value &&
-    asientoBalanceado.value &&
-    crucesValidos.value
+    asientoBalanceado.value
   );
 });
 
@@ -399,7 +385,6 @@ const limpiarFormularioMovimiento = () => {
   formMovimiento.debito = 0;
   formMovimiento.credito = 0;
   formMovimiento.descripcion = '';
-  formMovimiento.cruce = '';
   formMovimiento.base = 0;
   formMovimiento.departamento = '';
   formMovimiento.cCosto = '';
@@ -459,7 +444,6 @@ const guardarMovimiento = () => {
     debito: deb,
     credito: cred,
     descripcion: formMovimiento.descripcion.trim() || 'Movimiento contable',
-    cruce: formMovimiento.cruce ? String(formMovimiento.cruce).trim() : null,
     base: cuentaSeleccionada.value.requiereBase ? Number(formMovimiento.base) || 0 : (Number(formMovimiento.base) || 0),
     departamento: cuentaSeleccionada.value.requiereDeptoCosto ? Number(formMovimiento.departamento) || formMovimiento.departamento : null,
     cCosto: cuentaSeleccionada.value.requiereDeptoCosto ? Number(formMovimiento.cCosto) || formMovimiento.cCosto : null,
@@ -535,6 +519,14 @@ const avanzarPaso1 = () => {
     errorPaso1.value = 'Las observaciones son obligatorias.';
     return;
   }
+  if (cabecera.cruce && cabecera.cruce.trim().length > 8) {
+    errorPaso1.value = 'El cruce debe tener máximo 8 caracteres.';
+    return;
+  }
+  if (cabecera.referencia && cabecera.referencia.trim().length > 20) {
+    errorPaso1.value = 'La referencia debe tener máximo 20 caracteres.';
+    return;
+  }
   pasoActual.value = 2;
 };
 
@@ -572,7 +564,6 @@ const confirmarYRegistrar = async () => {
       descripcion: m.descripcion || 'entrada'
     };
 
-    if (m.cruce) item.cruce = String(m.cruce);
     if (m.base !== undefined && m.base !== null && Number(m.base) > 0) item.base = Number(m.base);
     if (m.departamento !== null && m.departamento !== '') item.departamento = Number(m.departamento) || m.departamento;
     if (m.cCosto !== null && m.cCosto !== '') item.cCosto = Number(m.cCosto) || m.cCosto;
@@ -587,6 +578,16 @@ const confirmarYRegistrar = async () => {
     observaciones: cabecera.observaciones.trim(),
     detalle: detallePayload
   };
+
+  const cruceLimpio = cabecera.cruce.trim();
+  if (cruceLimpio) {
+    payload.cruce = cruceLimpio;
+  }
+
+  const referenciaLimpia = cabecera.referencia.trim();
+  if (referenciaLimpia) {
+    payload.referencia = referenciaLimpia;
+  }
 
   // Si el usuario especificó fecha manual, se envía en formato ISO; de lo contrario se omite
   if (cabecera.usarFechaManual && cabecera.fecha) {
@@ -645,6 +646,8 @@ const aceptarExitoEIrAInicio = () => {
 const reiniciarFormulario = () => {
   cabecera.nitTercero = '';
   cabecera.observaciones = '';
+  cabecera.cruce = '';
+  cabecera.referencia = '';
   cabecera.usarFechaManual = false;
   cabecera.fecha = new Date().toISOString().slice(0, 10);
   movimientos.value = [];
@@ -746,6 +749,30 @@ const volver = () => {
               rows="3"
               required
             ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="cruce">Cruce <span style="color: var(--text-muted); font-weight: 400;">(opcional, máx. 8 caracteres)</span></label>
+            <input
+              id="cruce"
+              v-model="cabecera.cruce"
+              type="text"
+              maxlength="8"
+              class="input-field"
+              placeholder="Si se omite, se asigna el número de batch"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="referencia">Referencia <span style="color: var(--text-muted); font-weight: 400;">(opcional, máx. 20 caracteres)</span></label>
+            <input
+              id="referencia"
+              v-model="cabecera.referencia"
+              type="text"
+              maxlength="20"
+              class="input-field"
+              placeholder="Si se omite, se asigna 0"
+            />
           </div>
         </div>
 
@@ -902,9 +929,6 @@ const volver = () => {
                 <span v-if="!cumpleMinimoMovimientos">
                   ⚠️ Se requieren mínimo {{ minimoMovimientosRequeridos }} movimientos.
                 </span>
-                <span v-else-if="!crucesValidos">
-                  ⚠️ Si se especifica cruce, debe ser el mismo número en todos los movimientos.
-                </span>
               </div>
             </div>
           </div>
@@ -978,6 +1002,14 @@ const volver = () => {
                 <p class="field-value">
                   {{ cabecera.usarFechaManual ? cabecera.fecha : 'Actual (Automática del servidor)' }}
                 </p>
+              </div>
+              <div>
+                <span class="field-label">Cruce:</span>
+                <p class="field-value">{{ cabecera.cruce.trim() || 'Automático (Número de Batch)' }}</p>
+              </div>
+              <div>
+                <span class="field-label">Referencia:</span>
+                <p class="field-value">{{ cabecera.referencia.trim() || '0 (Por defecto)' }}</p>
               </div>
               <div style="grid-column: 1 / -1;">
                 <span class="field-label">Observaciones:</span>

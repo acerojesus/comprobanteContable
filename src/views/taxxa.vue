@@ -34,16 +34,67 @@ const facturas = ref([]);
 const totalRegistros = ref(0);
 const haConsultado = ref(false);
 const cachePaginas = new Map();
+const estadoRegistroPorRef = reactive({}); // { [sref]: 'verificando' | 'registrada' | 'no_registrada' }
+
+const verificarEstadoFactura = async (item) => {
+  const sref = String(item?.sref || item?.sdocumentreference || '').trim();
+  if (!sref) return;
+  if (estadoRegistroPorRef[sref] === 'registrada' || estadoRegistroPorRef[sref] === 'no_registrada') {
+    return;
+  }
+
+  estadoRegistroPorRef[sref] = 'verificando';
+  const params = { referencia: sref };
+  const nitLimpio = String(item?.scustomerdocid || '').replace(/\D/g, '');
+  if (nitLimpio) {
+    params.nitTercero = nitLimpio;
+  }
+
+  try {
+    const response = await getData('/Contabilidad/consultarMovimiento', params);
+    const existe = Boolean(
+      response &&
+      response.result === 1 &&
+      Array.isArray(response.data) &&
+      response.data.length > 0
+    );
+    estadoRegistroPorRef[sref] = existe ? 'registrada' : 'no_registrada';
+  } catch {
+    estadoRegistroPorRef[sref] = 'no_registrada';
+  }
+};
+
+const verificarEstadoFacturasPagina = async (lista = []) => {
+  const pendientes = lista.filter((it) => {
+    const sref = String(it?.sref || it?.sdocumentreference || '').trim();
+    return sref && !estadoRegistroPorRef[sref];
+  });
+
+  const LOTE = 5;
+  for (let i = 0; i < pendientes.length; i += LOTE) {
+    const grupo = pendientes.slice(i, i + LOTE);
+    await Promise.all(grupo.map((it) => verificarEstadoFactura(it)));
+  }
+};
+
+const facturaActualRegistrada = computed(() => {
+  const sref = String(
+    detalleFactura.value?.sref ||
+    detalleFactura.value?.sdocumentreference ||
+    facturaListaSeleccionada.value?.sref ||
+    ''
+  ).trim();
+  return Boolean(sref && estadoRegistroPorRef[sref] === 'registrada');
+});
 
 // Copiado al portapapeles
 const refCopiada = ref(null);
-const jsonCopiado = ref(false);
 
 // Modal de Detalle de Factura (/AuthTaxxa/facturaDetalle)
 const mostrarModalDetalle = ref(false);
 const cargandoDetalle = ref(false);
 const errorDetalle = ref('');
-const detalleRaw = ref(null); // Respuesta JSON completa para descargar/copiar
+const detalleRaw = ref(null); // Respuesta JSON completa para descargar
 const detalleFactura = ref(null); // jret extraído
 const facturaListaSeleccionada = ref(null);
 
@@ -145,11 +196,6 @@ const copiarTexto = async (texto, tipo = 'ref') => {
       setTimeout(() => {
         if (refCopiada.value === String(texto)) refCopiada.value = null;
       }, 1600);
-    } else if (tipo === 'json') {
-      jsonCopiado.value = true;
-      setTimeout(() => {
-        jsonCopiado.value = false;
-      }, 1800);
     }
   } catch (err) {
     console.error('No se pudo copiar al portapapeles:', err);
@@ -166,7 +212,6 @@ const abrirDetalleFactura = async (item) => {
   detalleRaw.value = null;
   detalleFactura.value = null;
   facturaListaSeleccionada.value = item;
-  jsonCopiado.value = false;
 
   try {
     const response = await getData(
@@ -235,9 +280,30 @@ const totalPaginas = computed(() => {
   return Math.max(1, Math.ceil(totalRegistros.value / POR_PAGINA));
 });
 
+const cargarConfiguracionContable = async (forzar = false) => {
+  if (!forzar && authStore.configuracion) {
+    return authStore.configuracion;
+  }
+  try {
+    const response = await getData('/Administracion/configuracion');
+    if (response && response.result === 1 && response.data) {
+      authStore.setConfiguracion(response.data);
+      return response.data;
+    }
+    return null;
+  } catch (err) {
+    console.error('Error al cargar /Administracion/configuracion:', err?.response?.data || err);
+    return null;
+  }
+};
+
 onMounted(() => {
   if (!authStore.token) {
     router.replace('/login');
+    return;
+  }
+  if (authStore.taxxaToken && !authStore.configuracion) {
+    cargarConfiguracionContable();
   }
 });
 
@@ -276,8 +342,9 @@ const conectarTaxxa = async () => {
     const stoken = extraerStoken(response);
 
     if (stoken) {
-      authStore.setTaxxaSession(stoken, url);
+      authStore.setTaxxaSession(stoken, url, formTaxxa.correo.trim(), formTaxxa.clave);
       formTaxxa.clave = '';
+      await cargarConfiguracionContable(true);
     } else {
       errorMensaje.value =
         (response && (response.message || response.smessage)) ||
@@ -300,8 +367,10 @@ const cargarPaginaFacturas = async (numPagina = 1) => {
   errorFacturas.value = '';
 
   if (cachePaginas.has(numPagina)) {
-    facturas.value = cachePaginas.get(numPagina);
+    const listaCache = cachePaginas.get(numPagina);
+    facturas.value = listaCache;
     paginaActual.value = numPagina;
+    verificarEstadoFacturasPagina(listaCache);
     return;
   }
 
@@ -345,6 +414,7 @@ const cargarPaginaFacturas = async (numPagina = 1) => {
     facturas.value = lista;
     paginaActual.value = numPagina;
     cachePaginas.set(numPagina, lista);
+    verificarEstadoFacturasPagina(lista);
   } catch (error) {
     console.error('Error al consultar facturas Taxxa:', error);
     facturas.value = [];
@@ -378,6 +448,7 @@ const irAPagina = (numPagina) => {
 const desconectarTaxxa = () => {
   authStore.clearTaxxaSession();
   cachePaginas.clear();
+  Object.keys(estadoRegistroPorRef).forEach((k) => delete estadoRegistroPorRef[k]);
   facturas.value = [];
   totalRegistros.value = 0;
   paginaActual.value = 1;
@@ -403,6 +474,393 @@ const tieneTexto = (val) => val !== undefined && val !== null && String(val).tri
 
 const irAInicio = () => {
   router.push('/');
+};
+
+// ==========================================
+// REGISTRAR COMPROBANTE DESDE FACTURA TAXXA
+// ==========================================
+const mostrarModalComprobante = ref(false);
+const enviandoComprobante = ref(false);
+const errorComprobante = ref('');
+const exitoComprobante = ref('');
+const batchComprobante = ref(null);
+const tipoContrapartida = ref('porCobrar'); // 'porCobrar' | 'caja'
+
+const resumenComprobante = reactive({
+  nitTercero: '',
+  fecha: '',
+  referencia: '',
+  observaciones: ''
+});
+
+const parsearSqr = (sqrStr) => {
+  const resultado = {};
+  if (!sqrStr || typeof sqrStr !== 'string') return resultado;
+  const lineas = sqrStr.split(/\r?\n/);
+  for (const linea of lineas) {
+    const idx = linea.indexOf(':');
+    if (idx > 0) {
+      const clave = linea.slice(0, idx).trim().toLowerCase();
+      const valor = linea.slice(idx + 1).trim();
+      if (clave && valor) {
+        resultado[clave] = valor;
+      }
+    }
+  }
+  return resultado;
+};
+
+const obtenerCuentaIva = (rate, ivas = []) => {
+  const lista = Array.isArray(ivas) ? ivas : [];
+  const rateNum = Number(rate) || 0;
+
+  if (rateNum === 0) {
+    const exento = lista.find((i) => /exento/i.test(i.authority || ''));
+    return exento?.acct ? String(exento.acct) : null;
+  }
+
+  const exacto = lista.find((i) => {
+    const auth = String(i.authority || '').trim().toUpperCase();
+    return auth === `IVA ${rateNum}` || auth === `IVA${rateNum}`;
+  });
+  if (exacto?.acct) return String(exacto.acct);
+
+  const parcial = lista.find((i) => {
+    const auth = String(i.authority || '').trim().toUpperCase();
+    return auth.includes('IVA') && auth.includes(String(rateNum));
+  });
+  if (parcial?.acct) return String(parcial.acct);
+
+  const porDefecto19 = lista.find((i) => /iva\s*19/i.test(i.authority || ''));
+  return porDefecto19?.acct ? String(porDefecto19.acct) : (lista[0]?.acct ? String(lista[0].acct) : null);
+};
+
+const normalizarDescripcionMovimiento = (texto, fallback) => {
+  const limpio = String(texto || '').trim();
+  if (limpio && limpio.length <= 40) return limpio;
+  return String(fallback || `Asiento referencia ${resumenComprobante.referencia || ''}`).trim().slice(0, 40);
+};
+
+const movimientosComprobante = computed(() => {
+  const f = detalleFactura.value;
+  const cfg = authStore.configuracion;
+  if (!f || !cfg) return [];
+
+  const cuentaVentas = cfg.cuentas?.creacionItems?.ventas ? String(cfg.cuentas.creacionItems.ventas) : '';
+  const cuentaPorCobrar = cfg.cuentas?.creacionTerceros?.porCobrar ? String(cfg.cuentas.creacionTerceros.porCobrar) : '';
+  const cuentaCaja = cfg.cuentas?.cuentasGenerales?.efectivoCajaGeneral ? String(cfg.cuentas.cuentasGenerales.efectivoCajaGeneral) : '';
+  const cuentaContrapartida = tipoContrapartida.value === 'caja' && cuentaCaja ? cuentaCaja : cuentaPorCobrar;
+
+  const rawItems = f.adocumentitems ?? f.jdocumentitems;
+  const arr = Array.isArray(rawItems)
+    ? rawItems
+    : rawItems && typeof rawItems === 'object'
+      ? Object.values(rawItems)
+      : [];
+
+  const lineas = [];
+  let totalCreditos = 0;
+
+  for (const it of arr) {
+    const desc = (it.sdescription || it.scustomname || 'Ítem factura').trim();
+    const taxObj = it.jtax?.jiva || (it.jtax && Object.values(it.jtax)[0]) || null;
+    const impuestoValor = Math.round((Number(taxObj?.namount ?? it.ntaxamount ?? taxObj?.nvalue ?? 0) || 0) * 100) / 100;
+    const cant = Number(it.nquantity ?? it.icount ?? 1) || 1;
+    const precioUnit = Number(it.nunitprice ?? it.nprice ?? 0) || 0;
+    const baseRaw =
+      taxObj?.nbaseamount ??
+      it.nlineextensionamount ??
+      it.nusertotal ??
+      it.ntotal ??
+      (precioUnit * cant);
+    const baseValor = Math.round((Number(baseRaw) || 0) * 100) / 100;
+    const tasaIva = Number(taxObj?.nrate ?? it.ntaxrate ?? 0) || 0;
+
+    const fallbackItem = `Asiento referencia ${resumenComprobante.referencia || 'factura'}`;
+
+    if (baseValor > 0 && cuentaVentas) {
+      lineas.push({
+        cuentaPuc: cuentaVentas,
+        descripcion: normalizarDescripcionMovimiento(desc, fallbackItem),
+        debito: 0,
+        credito: baseValor
+      });
+      totalCreditos += baseValor;
+    }
+
+    if (impuestoValor > 0) {
+      const cuentaIva = obtenerCuentaIva(tasaIva, cfg.ivas);
+      if (cuentaIva) {
+        lineas.push({
+          cuentaPuc: cuentaIva,
+          descripcion: normalizarDescripcionMovimiento(
+            `IVA ${tasaIva}% - ${desc}`,
+            `IVA ${tasaIva}% ref ${resumenComprobante.referencia || 'factura'}`
+          ),
+          debito: 0,
+          credito: impuestoValor
+        });
+        totalCreditos += impuestoValor;
+      }
+    }
+  }
+
+  // Respaldo si el documento no trajo valores en jdocumentitems/adocumentitems (usar totales de cabecera / sqr)
+  if (totalCreditos === 0) {
+    const sqr = parsearSqr(f.sqr);
+    const valFac = Math.round((Number(sqr.valfac ?? subtotalDetalle.value ?? 0) || 0) * 100) / 100;
+    const valIva = Math.round((Number(sqr.valiva ?? 0) || 0) * 100) / 100;
+    const valTotal = Math.round((Number(sqr.valtol ?? totalPagarDetalle.value ?? 0) || 0) * 100) / 100;
+
+    const baseFallback = valFac > 0 ? valFac : (valTotal > valIva ? Math.round((valTotal - valIva) * 100) / 100 : valTotal);
+    const ivaFallback = valIva > 0 ? valIva : (valTotal > baseFallback ? Math.round((valTotal - baseFallback) * 100) / 100 : 0);
+
+    if (baseFallback > 0 && cuentaVentas) {
+      lineas.push({
+        cuentaPuc: cuentaVentas,
+        descripcion: `Venta - ${resumenComprobante.referencia || 'Factura'}`,
+        debito: 0,
+        credito: baseFallback
+      });
+      totalCreditos += baseFallback;
+    }
+
+    if (ivaFallback > 0) {
+      const tasaEstimada = baseFallback > 0 ? Math.round((ivaFallback / baseFallback) * 100) : 19;
+      const cuentaIva = obtenerCuentaIva(tasaEstimada, cfg.ivas);
+      if (cuentaIva) {
+        lineas.push({
+          cuentaPuc: cuentaIva,
+          descripcion: `IVA ${tasaEstimada}% - ${resumenComprobante.referencia || 'Factura'}`,
+          debito: 0,
+          credito: ivaFallback
+        });
+        totalCreditos += ivaFallback;
+      }
+    }
+  }
+
+  totalCreditos = Math.round(totalCreditos * 100) / 100;
+
+  if (totalCreditos > 0 && cuentaContrapartida) {
+    const descContrapartida = tipoContrapartida.value === 'caja'
+      ? `Caja General - Factura ${resumenComprobante.referencia}`
+      : `Cuenta por Cobrar - Factura ${resumenComprobante.referencia}`;
+    lineas.unshift({
+      cuentaPuc: cuentaContrapartida,
+      descripcion: normalizarDescripcionMovimiento(
+        descContrapartida,
+        `Asiento referencia ${resumenComprobante.referencia || 'factura'}`
+      ),
+      debito: totalCreditos,
+      credito: 0
+    });
+  }
+
+  return lineas;
+});
+
+const totalDebitoComprobante = computed(() =>
+  Math.round(movimientosComprobante.value.reduce((acc, m) => acc + (Number(m.debito) || 0), 0) * 100) / 100
+);
+
+const totalCreditoComprobante = computed(() =>
+  Math.round(movimientosComprobante.value.reduce((acc, m) => acc + (Number(m.credito) || 0), 0) * 100) / 100
+);
+
+const abrirResumenComprobante = async () => {
+  errorComprobante.value = '';
+  exitoComprobante.value = '';
+  batchComprobante.value = null;
+
+  if (!authStore.configuracion) {
+    await cargarConfiguracionContable(true);
+  }
+
+  const f = detalleFactura.value || {};
+  const sqr = parsearSqr(f.sqr);
+
+  // Referencia = sref (máx. 20 caracteres)
+  const sref = String(
+    f.sref ||
+    f.sdocumentreference ||
+    facturaListaSeleccionada.value?.sref ||
+    sqr.numfac ||
+    ''
+  ).trim().slice(0, 20);
+
+  // NIT Tercero (comprador) desde sqr con respaldo en jbuyer
+  const nitRaw =
+    sqr.docadq ||
+    sqr.nitadq ||
+    sqr.numadq ||
+    f.jbuyer?.jpartylegalentity?.sdocno ||
+    f.jbuyer?.sdocid ||
+    f.jbuyer?.jlegalentity?.spartylegalentitycompanyid ||
+    facturaListaSeleccionada.value?.scustomerdocid ||
+    '';
+  const nitSoloDigitos = String(nitRaw).replace(/\D/g, '');
+
+  // Fecha desde sqr (FecFac) con respaldo en tissuedate
+  const fechaRaw =
+    sqr.fecfac ||
+    f.tissuedate ||
+    facturaListaSeleccionada.value?.tissuedate ||
+    new Date().toISOString().slice(0, 10);
+  const matchFecha = String(fechaRaw).match(/\d{4}-\d{2}-\d{2}/);
+  const fechaIso = matchFecha ? matchFecha[0] : new Date().toISOString().slice(0, 10);
+
+  resumenComprobante.nitTercero = nitSoloDigitos || nitRaw;
+  resumenComprobante.fecha = fechaIso;
+  resumenComprobante.referencia = sref;
+  resumenComprobante.observaciones = `Factura electrónica ${sref}`.trim();
+
+  // Por defecto: Caja si es contado/efectivo, de lo contrario Por Cobrar
+  const pagoStr = String(tipoPagoDetalle.value || '').toLowerCase();
+  tipoContrapartida.value = pagoStr.includes('contado') || pagoStr.includes('efectivo') || pagoStr === '1'
+    ? 'caja'
+    : 'porCobrar';
+
+  mostrarModalComprobante.value = true;
+};
+
+const cerrarModalComprobante = () => {
+  if (enviandoComprobante.value) return;
+  mostrarModalComprobante.value = false;
+  errorComprobante.value = '';
+  exitoComprobante.value = '';
+  batchComprobante.value = null;
+};
+
+const construirPayloadTercero = () => {
+  const f = detalleFactura.value || {};
+  const b = f.jbuyer || {};
+  const c = b.jcontact || {};
+  const addr = c.jregistrationaddress || b.jregistrationaddress || {};
+
+  const nombre = String(
+    b.sbuyername ||
+    b.scustomername ||
+    b.jpartylegalentity?.sregistrationname ||
+    c.scontactperson ||
+    facturaListaSeleccionada.value?.scustomername ||
+    ''
+  ).trim();
+
+  return {
+    nit: String(resumenComprobante.nitTercero || '').trim().slice(0, 15),
+    nombre: nombre.slice(0, 30),
+    telefono: String(c.stelephone || b.stelephone || '').trim().slice(0, 15),
+    contacto: String(c.scontactperson || nombre).trim().slice(0, 30),
+    email: String(c.selectronicmail || c.semail || b.semail || '').trim().slice(0, 50),
+    direccion: String(addr.saddressline1 || '').trim().slice(0, 40),
+    codigoPostal: String(addr.szip || '').trim().slice(0, 10)
+  };
+};
+
+const esErrorTerceroNoExiste = (msg) => {
+  const txt = String(msg || '').toLowerCase();
+  return (
+    txt.includes('tercero') &&
+    (txt.includes('no existe') || txt.includes('no encontrad') || txt.includes('inexistente') || txt.includes('registra'))
+  ) || (txt.includes('nit') && txt.includes('no existe'));
+};
+
+const extraerMensajeError = (error, fallback = 'Error al registrar el comprobante.') => {
+  if (error?.response?.data) {
+    const errData = error.response.data;
+    if (typeof errData === 'string' && errData.trim()) return errData;
+    if (errData.errors && typeof errData.errors === 'object') {
+      const detalles = Object.entries(errData.errors)
+        .map(([campo, msgs]) => `${campo}: ${Array.isArray(msgs) ? msgs.join(', ') : msgs}`)
+        .join(' | ');
+      if (detalles) return detalles;
+    }
+    if (errData.message) return errData.message;
+    if (errData.title) return errData.title;
+    try {
+      return JSON.stringify(errData);
+    } catch {
+      return fallback;
+    }
+  }
+  return error?.message || 'Error de conexión con el servidor.';
+};
+
+const registrarComprobanteDesdeTaxxa = async () => {
+  errorComprobante.value = '';
+  exitoComprobante.value = '';
+
+  if (!resumenComprobante.nitTercero) {
+    errorComprobante.value = 'No se pudo obtener el NIT del tercero de la factura.';
+    return;
+  }
+  if (movimientosComprobante.value.length < 2) {
+    errorComprobante.value = 'No se generaron suficientes movimientos para registrar el comprobante.';
+    return;
+  }
+
+  enviandoComprobante.value = true;
+
+  const payload = {
+    nitTercero: Number(resumenComprobante.nitTercero) || resumenComprobante.nitTercero,
+    fecha: `${resumenComprobante.fecha}T00:00:00`,
+    observaciones: resumenComprobante.observaciones,
+    referencia: resumenComprobante.referencia || '0',
+    detalle: movimientosComprobante.value.map((m) => ({
+      cuentaPuc: String(m.cuentaPuc),
+      debito: Number(m.debito) || 0,
+      credito: Number(m.credito) || 0,
+      descripcion: m.descripcion
+    }))
+  };
+
+  let terceroCreadoAuto = false;
+
+  try {
+    let response;
+    try {
+      response = await postData('/Contabilidad/ComprobanteContable', payload);
+    } catch (errorInicial) {
+      const msgInicial = extraerMensajeError(errorInicial);
+      if (esErrorTerceroNoExiste(msgInicial)) {
+        const terceroPayload = construirPayloadTercero();
+        await postData('/Administracion/Terceros/General', terceroPayload);
+        terceroCreadoAuto = true;
+        response = await postData('/Contabilidad/ComprobanteContable', payload);
+      } else {
+        throw errorInicial;
+      }
+    }
+
+    let batchEncontrado = null;
+    if (response) {
+      if (typeof response.data === 'number' || typeof response.data === 'string') {
+        batchEncontrado = response.data;
+      } else if (response.data && response.data.batch) {
+        batchEncontrado = response.data.batch;
+      } else if (response.message) {
+        const matchBatch = String(response.message).match(/batch\s*[:#]?\s*(\d+)/i) || String(response.message).match(/(\d+)/);
+        if (matchBatch) {
+          batchEncontrado = matchBatch[1];
+        }
+      }
+    }
+
+    batchComprobante.value = batchEncontrado;
+    if (resumenComprobante.referencia) {
+      estadoRegistroPorRef[resumenComprobante.referencia] = 'registrada';
+    }
+    const msgExito = response?.message || 'Comprobante contable registrado con éxito.';
+    exitoComprobante.value = terceroCreadoAuto
+      ? `Tercero creado automáticamente. ${msgExito}`
+      : msgExito;
+  } catch (error) {
+    console.error('Error al registrar comprobante desde Taxxa:', error);
+    errorComprobante.value = extraerMensajeError(error);
+  } finally {
+    enviandoComprobante.value = false;
+  }
 };
 
 const cerrarSesion = () => {
@@ -623,6 +1081,19 @@ const cerrarSesion = () => {
                     </svg>
                     <span>{{ refCopiada === item.sref ? 'Copiado' : 'Copiar' }}</span>
                   </button>
+                  <span
+                    v-if="item.sref && estadoRegistroPorRef[item.sref]"
+                    class="factura-estado-badge"
+                    :class="estadoRegistroPorRef[item.sref]"
+                  >
+                    {{
+                      estadoRegistroPorRef[item.sref] === 'registrada'
+                        ? 'Registrada'
+                        : estadoRegistroPorRef[item.sref] === 'verificando'
+                          ? 'Verificando...'
+                          : 'No registrada'
+                    }}
+                  </span>
                 </div>
               </div>
 
@@ -843,15 +1314,147 @@ const cerrarSesion = () => {
               Descargar JSON
             </button>
             <button
+              v-if="!facturaActualRegistrada"
               type="button"
-              class="btn-taxxa-outline"
-              @click="copiarTexto(typeof detalleRaw === 'string' ? detalleRaw : JSON.stringify(detalleRaw, null, 2), 'json')"
+              class="btn-taxxa-registrar"
+              @click="abrirResumenComprobante"
             >
-              {{ jsonCopiado ? '¡JSON Copiado!' : 'Copiar JSON' }}
+              Registrar comprobante
             </button>
+            <span v-else class="factura-estado-badge registrada modal-estado-pill">
+              ✓ Ya registrada
+            </span>
           </div>
           <button type="button" class="taxxa-submit-btn taxxa-modal-salir" @click="cerrarModalDetalle">
             Salir
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE RESUMEN Y REGISTRO DE COMPROBANTE -->
+    <div
+      v-if="mostrarModalComprobante"
+      class="taxxa-modal-backdrop"
+      @click.self="cerrarModalComprobante"
+    >
+      <div class="taxxa-modal taxxa-comprobante-modal" role="dialog" aria-modal="true">
+        <div class="taxxa-modal-header">
+          <div>
+            <h3 class="taxxa-modal-title">Resumen del Comprobante</h3>
+            <p class="taxxa-subtitle" style="margin: 0.2rem 0 0;">
+              Verifica el asiento contable generado antes de registrarlo
+            </p>
+          </div>
+          <span class="taxxa-json-badge">{{ resumenComprobante.referencia || 'Sin Ref' }}</span>
+        </div>
+
+        <div class="taxxa-modal-content">
+          <div v-if="errorComprobante" class="taxxa-error-box">
+            <span>⚠️ {{ errorComprobante }}</span>
+          </div>
+
+          <div v-if="exitoComprobante" class="taxxa-comprobante-exito">
+            <p class="exito-titulo">✅ {{ exitoComprobante }}</p>
+            <p v-if="batchComprobante" class="exito-batch">
+              Número de Batch asignado: <strong>#{{ batchComprobante }}</strong>
+            </p>
+          </div>
+
+          <div class="taxxa-detail-grid">
+            <div class="taxxa-detail-item">
+              <span class="factura-label">NIT Tercero</span>
+              <span class="factura-value highlight">{{ resumenComprobante.nitTercero || '—' }}</span>
+            </div>
+            <div class="taxxa-detail-item">
+              <span class="factura-label">Fecha Contable</span>
+              <span class="factura-value">{{ resumenComprobante.fecha || '—' }}</span>
+            </div>
+            <div class="taxxa-detail-item">
+              <span class="factura-label">Referencia (sref)</span>
+              <span class="factura-value">{{ resumenComprobante.referencia || '0' }}</span>
+            </div>
+            <div class="taxxa-detail-item">
+              <span class="factura-label">Observaciones</span>
+              <span class="factura-value">{{ resumenComprobante.observaciones }}</span>
+            </div>
+          </div>
+
+          <div class="taxxa-contrapartida-row" v-if="!exitoComprobante">
+            <span class="factura-label">Cuenta contrapartida (Débito):</span>
+            <div class="taxxa-contrapartida-pills">
+              <button
+                type="button"
+                class="btn-contrapartida"
+                :class="{ active: tipoContrapartida === 'porCobrar' }"
+                @click="tipoContrapartida = 'porCobrar'"
+              >
+                Por Cobrar ({{ authStore.configuracion?.cuentas?.creacionTerceros?.porCobrar || '—' }})
+              </button>
+              <button
+                type="button"
+                class="btn-contrapartida"
+                :class="{ active: tipoContrapartida === 'caja' }"
+                @click="tipoContrapartida = 'caja'"
+              >
+                Caja General ({{ authStore.configuracion?.cuentas?.cuentasGenerales?.efectivoCajaGeneral || '—' }})
+              </button>
+            </div>
+          </div>
+
+          <div class="taxxa-asiento-section">
+            <h4 class="taxxa-section-title">Asiento Contable ({{ movimientosComprobante.length }} movimientos)</h4>
+            <div class="taxxa-asiento-table-wrap">
+              <table class="taxxa-asiento-table">
+                <thead>
+                  <tr>
+                    <th>Cuenta PUC</th>
+                    <th>Descripción</th>
+                    <th class="col-num">Débito</th>
+                    <th class="col-num">Crédito</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(mov, idx) in movimientosComprobante" :key="idx">
+                    <td class="col-cuenta">{{ mov.cuentaPuc }}</td>
+                    <td>{{ mov.descripcion }}</td>
+                    <td class="col-num col-debito">{{ formatearMoneda(mov.debito) }}</td>
+                    <td class="col-num col-credito">{{ formatearMoneda(mov.credito) }}</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2">TOTALES</td>
+                    <td class="col-num col-debito">{{ formatearMoneda(totalDebitoComprobante) }}</td>
+                    <td class="col-num col-credito">{{ formatearMoneda(totalCreditoComprobante) }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="taxxa-modal-footer">
+          <button
+            type="button"
+            class="btn-taxxa-outline"
+            :disabled="enviandoComprobante"
+            @click="cerrarModalComprobante"
+          >
+            {{ exitoComprobante ? 'Cerrar' : 'Cancelar' }}
+          </button>
+          <button
+            v-if="!exitoComprobante"
+            type="button"
+            class="btn-taxxa-registrar"
+            :disabled="enviandoComprobante || movimientosComprobante.length < 2"
+            @click="registrarComprobanteDesdeTaxxa"
+          >
+            <span v-if="enviandoComprobante" class="btn-registrar-loading">
+              <span class="btn-spinner"></span>
+              <span>Registrando...</span>
+            </span>
+            <span v-else>OK, Registrar Comprobante</span>
           </button>
         </div>
       </div>

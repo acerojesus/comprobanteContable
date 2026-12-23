@@ -12,6 +12,10 @@ export const useAuthStore = defineStore(
     const tokenTimestamp = ref(0);
     const taxxaToken = ref("");
     const taxxaDominio = ref("");
+    const taxxaCorreo = ref("");
+    const taxxaClave = ref("");
+    const taxxaTokenTimestamp = ref(0);
+    const configuracion = ref(null);
 
     const ONE_HOUR_MS = 60 * 60 * 1000;
 
@@ -31,16 +35,62 @@ export const useAuthStore = defineStore(
       tokenTimestamp.value = Date.now();
     };
 
-    const setTaxxaSession = (stoken, dominio = "") => {
+    const setTaxxaSession = (stoken, dominio = "", correo = "", claveTaxxa = "") => {
       taxxaToken.value = stoken || "";
+      taxxaTokenTimestamp.value = Date.now();
       if (dominio) {
         taxxaDominio.value = dominio;
       }
+      if (correo) {
+        taxxaCorreo.value = correo;
+      }
+      if (claveTaxxa) {
+        taxxaClave.value = claveTaxxa;
+      }
+    };
+
+    const updateTaxxaToken = (newToken) => {
+      taxxaToken.value = newToken || "";
+      taxxaTokenTimestamp.value = Date.now();
     };
 
     const clearTaxxaSession = () => {
       taxxaToken.value = "";
       taxxaDominio.value = "";
+      taxxaCorreo.value = "";
+      taxxaClave.value = "";
+      taxxaTokenTimestamp.value = 0;
+    };
+
+    const canRenewTaxxa = () => {
+      return Boolean(taxxaDominio.value && taxxaCorreo.value && taxxaClave.value);
+    };
+
+    const needsTaxxaRenewal = (maxAgeMs = 50 * 60 * 1000) => {
+      if (!taxxaToken.value) return false;
+      if (!taxxaTokenTimestamp.value) return true;
+      if (Date.now() - taxxaTokenTimestamp.value >= maxAgeMs) return true;
+
+      try {
+        const parts = taxxaToken.value.split(".");
+        if (parts.length === 3) {
+          const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+          if (payload.exp) {
+            const expMs = payload.exp * 1000;
+            if (Date.now() >= expMs - 5 * 60 * 1000) {
+              return true;
+            }
+          }
+        }
+      } catch {
+        // Si no es JWT decodificable, se confía en taxxaTokenTimestamp
+      }
+
+      return false;
+    };
+
+    const setConfiguracion = (data) => {
+      configuracion.value = data || null;
     };
 
     const clearSession = () => {
@@ -52,6 +102,10 @@ export const useAuthStore = defineStore(
       tokenTimestamp.value = 0;
       taxxaToken.value = "";
       taxxaDominio.value = "";
+      taxxaCorreo.value = "";
+      taxxaClave.value = "";
+      taxxaTokenTimestamp.value = 0;
+      configuracion.value = null;
     };
 
     const canRenew = () => {
@@ -92,10 +146,18 @@ export const useAuthStore = defineStore(
       tokenTimestamp,
       taxxaToken,
       taxxaDominio,
+      taxxaCorreo,
+      taxxaClave,
+      taxxaTokenTimestamp,
+      configuracion,
       setSession,
       updateToken,
       setTaxxaSession,
+      updateTaxxaToken,
       clearTaxxaSession,
+      canRenewTaxxa,
+      needsTaxxaRenewal,
+      setConfiguracion,
       clearSession,
       canRenew,
       needsRenewal,
