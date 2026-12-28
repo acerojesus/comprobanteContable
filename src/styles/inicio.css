@@ -16,11 +16,128 @@
 /* Barra superior de navegación */
 .inicio-nav {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
+  gap: 1rem;
   padding: 1.25rem 2rem 0;
   position: relative;
   z-index: 50;
+  flex-wrap: wrap;
+}
+
+.inicio-auth-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.inicio-user-pill,
+.inicio-guest-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-sm);
+  min-height: 44px;
+}
+
+.inicio-guest-pill {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.session-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.session-dot.active {
+  background: var(--success);
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
+}
+
+.session-dot.inactive {
+  background: var(--text-muted);
+}
+
+.inicio-user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.inicio-user-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--secondary);
+}
+
+.inicio-user-empresa {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.inicio-btn-login,
+.inicio-btn-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 44px;
+  padding: 0 1rem;
+  border-radius: 0.65rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.inicio-btn-login {
+  background: var(--gradient-button);
+  color: var(--text-white);
+  border: none;
+}
+
+.inicio-btn-login:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-primary);
+  filter: brightness(1.04);
+}
+
+.inicio-btn-logout {
+  background: var(--surface);
+  color: var(--danger);
+  border: 1px solid var(--border);
+}
+
+.inicio-btn-logout:hover {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 600px) {
+  .inicio-nav {
+    padding: 1rem 1.25rem 0;
+  }
+
+  .inicio-btn-login span,
+  .inicio-btn-logout span {
+    display: none;
+  }
+
+  .inicio-btn-login,
+  .inicio-btn-logout {
+    padding: 0 0.75rem;
+  }
 }
 
 .hamburger-btn {

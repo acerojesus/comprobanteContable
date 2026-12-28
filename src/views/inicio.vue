@@ -47,12 +47,56 @@ const irATaxxa = () => {
 const toggleMenu = () => {
   isMenuOpen.value = !isMenuOpen.value;
 };
+
+const irALogin = () => {
+  isMenuOpen.value = false;
+  router.push('/login');
+};
+
+const cerrarSesion = () => {
+  isMenuOpen.value = false;
+  authStore.clearSession();
+};
 </script>
 
 <template>
   <div class="inicio-container">
-    <!-- Barra superior con menú hamburguesa -->
+    <!-- Barra superior con estado de sesión y menú hamburguesa -->
     <nav class="inicio-nav">
+      <div class="inicio-auth-bar">
+        <template v-if="authStore.token">
+          <div class="inicio-user-pill">
+            <span class="session-dot active" title="Sesión activa"></span>
+            <div class="inicio-user-meta">
+              <span class="inicio-user-name">{{ authStore.nombre || authStore.userName || 'Usuario activo' }}</span>
+              <span v-if="authStore.empresa" class="inicio-user-empresa">Empresa: {{ authStore.empresa }}</span>
+            </div>
+          </div>
+          <button class="inicio-btn-logout" @click="cerrarSesion" title="Cerrar sesión">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            <span>Cerrar Sesión</span>
+          </button>
+        </template>
+        <template v-else>
+          <div class="inicio-guest-pill">
+            <span class="session-dot inactive" title="Sin sesión activa"></span>
+            <span>Sin iniciar sesión</span>
+          </div>
+          <button class="inicio-btn-login" @click="irALogin">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+              <polyline points="10 17 15 12 10 7"></polyline>
+              <line x1="15" y1="12" x2="3" y2="12"></line>
+            </svg>
+            <span>Iniciar Sesión</span>
+          </button>
+        </template>
+      </div>
+
       <button class="hamburger-btn" @click="toggleMenu" aria-label="Abrir menú de módulos">
         <svg class="hamburger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="3" y1="12" x2="21" y2="12"></line>
